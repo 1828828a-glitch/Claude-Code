@@ -1,0 +1,158 @@
+/* 舞台いっぱいの WebGL キャンバス1枚と、その上に重ねる文字・編集画面・操作の層。
+   見た目は1つに決めた作品なので、明暗のテーマは切り替えない。色はすべてここで決める。 */
+:root {
+  --paper: #ffffff;           /* 退屈なスライドの白 */
+  --ink: #15171c;             /* スライドの文字 */
+  --sel: #2747ff;             /* 選択枠とカーソル */
+  --em-on-dark: #ffc94a;      /* 暗い絵の上の強調 */
+  --em-on-light: #c2410c;     /* 明るい絵の上の強調 */
+  --panel: rgba(18, 20, 26, 0.92);
+  --dim: #9aa1ad;
+  --f-jp: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --f-office: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Yu Gothic", "MS PGothic", sans-serif;
+  --f-lat: "Inter Tight", "Zen Kaku Gothic New", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--f-jp); }
+
+#bs { position: fixed; inset: 0; overflow: hidden; background: var(--paper); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+#bs-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 0.3s; }
+#bs.bs-ready #bs-gl { opacity: 1; }
+#bs.bs-wait { cursor: progress; }
+.bs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 最初の1枚が出るまでの表紙 */
+#bs-poster { position: absolute; inset: 0; display: grid; place-items: center; background: var(--paper); color: #000; font-family: var(--f-office); text-align: center; transition: opacity 0.3s; }
+#bs-poster h1 { margin: 0 0 0.6em; font-size: clamp(40px, 5.8vw, 112px); font-weight: 400; }
+#bs-poster p { margin: 0; padding: 0.5em 1.4em; border: 1.5px dashed #a6a6a6; color: #7f7f7f; font-size: clamp(16px, 2.3vw, 44px); }
+#bs.bs-ready #bs-poster { opacity: 0; pointer-events: none; }
+
+/* ---------- 見出しの層 ---------- */
+#bs-text, #bs-fx { position: absolute; inset: 0; pointer-events: none; }
+.bs-beat {
+  position: absolute; max-width: min(88vw, 1200px);
+  padding-left: max(6vw, env(safe-area-inset-left, 0px)); padding-right: max(6vw, env(safe-area-inset-right, 0px));
+}
+.bs-beat.pos-tl { left: 0; top: max(9vh, calc(env(safe-area-inset-top, 0px) + 24px)); }
+.bs-beat.pos-bl { left: 0; bottom: max(15vh, calc(env(safe-area-inset-bottom, 0px) + 90px)); }
+.bs-beat.pos-cl { left: 0; top: 50%; transform: translateY(-50%); }
+.bs-beat.pos-c { left: 0; right: 0; margin: 0 auto; top: 50%; transform: translateY(-50%); text-align: center; }
+.bs-beat.pos-br { right: 0; bottom: max(15vh, calc(env(safe-area-inset-bottom, 0px) + 90px)); text-align: right; }
+.bs-head { margin: 0; font-weight: 500; letter-spacing: 0.02em; line-height: 1.28; text-wrap: balance; }
+.size-xl .bs-head { font-size: clamp(40px, 7vw, 136px); font-weight: 700; letter-spacing: 0; line-height: 1.12; }
+.size-l .bs-head { font-size: clamp(28px, 4.4vw, 80px); }
+.size-m .bs-head { font-size: clamp(22px, 3vw, 54px); }
+.bs-head .ln { display: block; overflow: hidden; padding: 0.04em 0 0.1em; }
+.bs-head .ch { display: inline-block; will-change: transform, opacity; }
+.bs-head .lat { font-family: var(--f-lat); font-weight: 500; letter-spacing: -0.01em; }
+.bs-kicker { margin-bottom: 0.9em; font: 500 13px/1 var(--f-mono); letter-spacing: 0.18em; }
+.bs-cap { margin: 1.1em 0 0; max-width: 46em; font-size: clamp(13px, 1.25vw, 19px); line-height: 1.7; letter-spacing: 0.04em; }
+.tone-light { color: #fff; text-shadow: 0 1px 24px rgba(0, 0, 0, 0.35); }
+.tone-light .em { color: var(--em-on-dark); }
+.tone-light .bs-cap, .tone-light .bs-kicker { color: rgba(255, 255, 255, 0.78); }
+.tone-dark { color: var(--ink); }
+.tone-dark .em { color: var(--em-on-light); }
+.tone-dark .bs-cap, .tone-dark .bs-kicker { color: rgba(21, 23, 28, 0.66); }
+
+/* ---------- 編集画面の小道具 ---------- */
+.bs-sel { position: absolute; left: 0; top: 0; border: 1.5px solid var(--sel, #2747ff); transform-origin: center; box-sizing: border-box; }
+.bs-sel .h { position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--sel, #2747ff); box-sizing: border-box; }
+.bs-sel .nw { left: -5px; top: -5px; } .bs-sel .n { left: calc(50% - 4.5px); top: -5px; } .bs-sel .ne { right: -5px; top: -5px; }
+.bs-sel .e { right: -5px; top: calc(50% - 4.5px); } .bs-sel .se { right: -5px; bottom: -5px; } .bs-sel .s { left: calc(50% - 4.5px); bottom: -5px; }
+.bs-sel .sw { left: -5px; bottom: -5px; } .bs-sel .w { left: -5px; top: calc(50% - 4.5px); }
+.bs-sel .rot { position: absolute; left: calc(50% - 4.5px); top: -24px; width: 9px; height: 9px; border-radius: 50%; background: #fff; border: 1.5px solid var(--sel, #2747ff); box-sizing: border-box; }
+.bs-sel .rot::after { content: ""; position: absolute; left: 2.5px; top: 8px; width: 1px; height: 11px; background: var(--sel, #2747ff); }
+.bs-sel .lbl { position: absolute; left: -1.5px; bottom: calc(100% + 30px); padding: 1px 6px; background: var(--sel, #2747ff); color: #fff; font: 500 11px/1.6 var(--f-mono); white-space: nowrap; }
+.bs-sel.dashed { border-style: dashed; }
+.bs-sel.dashed .h, .bs-sel.dashed .rot { display: none; }
+.bs-caret { position: absolute; left: 0; top: 0; width: 2px; background: #111; }
+.bs-cursor { position: absolute; left: 0; top: 0; transform-origin: 2px 2px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25)); }
+.bs-cursor svg { display: block; }
+.bs-cursor .who { position: absolute; left: 15px; top: 21px; padding: 2px 8px; border-radius: 3px; color: #fff; font: 500 12px/1.5 var(--f-jp); white-space: nowrap; }
+.bs-menu { position: absolute; left: 0; top: 0; transform-origin: 0 0; min-width: 220px; padding: 5px 0; background: #fff; color: #1d2027; border: 1px solid #cfd3db; border-radius: 6px; box-shadow: 0 10px 30px rgba(10, 14, 30, 0.18); font: 13px/1.5 var(--f-office); }
+.bs-menu .mi { display: flex; justify-content: space-between; gap: 24px; padding: 5px 14px; }
+.bs-menu .mi.dis { color: #a3a8b2; }
+.bs-menu .mi.hot { background: var(--sel); color: #fff; }
+.bs-menu kbd { font: 11px/1.9 var(--f-mono); opacity: 0.7; }
+.bs-menu hr { margin: 4px 0; border: 0; border-top: 1px solid #e3e6ec; }
+.bs-tag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 3px; background: rgba(255, 255, 255, 0.92); color: #1d2027; font: 500 12px/1.5 var(--f-jp); white-space: nowrap; }
+.bs-tag.tone-dark { background: rgba(14, 16, 22, 0.8); color: #fff; }
+
+/* ---------- AIに頼む（ask バー） ---------- */
+.bs-ask {
+  position: absolute; left: 50%; bottom: max(76px, 13vh); transform: translateX(-50%) translateY(10px);
+  width: min(78vw, 440px); display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; box-sizing: border-box;
+  background: #fff; color: #15171c; border-radius: 999px; box-shadow: 0 8px 30px rgba(10, 14, 30, 0.22);
+  font: 500 17px/1.4 var(--f-jp); opacity: 0; transition: opacity 0.35s, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), left 0.45s, bottom 0.45s, width 0.45s;
+}
+.bs-ask.on { opacity: 1; transform: translateX(-50%); }
+.bs-ask.now { transition: none; }
+.bs-ask .pl { flex: none; font-size: 11px; letter-spacing: 0.08em; color: #6b7280; }
+.bs-ask .pt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+.bs-ask .pc { flex: none; width: 2px; height: 1.2em; margin-left: -8px; background: var(--sel); animation: bs-blink 1s steps(1) infinite; }
+.bs-ask .pd { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #e7e9ee; transition: background 0.2s, transform 0.2s; }
+.bs-ask.sent .pd { background: var(--sel); transform: scale(0.9); }
+.bs-ask.sent .pc { display: none; }
+.bs-ask.mode-dock { left: max(24px, env(safe-area-inset-left, 0px)); bottom: max(64px, calc(env(safe-area-inset-bottom, 0px) + 64px)); width: auto; max-width: 60vw; transform: scale(0.78); transform-origin: 0 100%; opacity: 0.85; }
+.bs-ask.mode-dock.tone-light { background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: none; backdrop-filter: blur(8px); }
+.bs-ask.mode-dock.tone-light .pl { color: rgba(255, 255, 255, 0.7); }
+@keyframes bs-blink { 50% { opacity: 0; } }
+
+/* ---------- 終盤の本物の入力欄 ---------- */
+#bs-input { position: absolute; left: 0; top: 0; display: grid; gap: 8px; width: min(84vw, 620px); transform: translate(-50%, 0); font-family: var(--f-office); color: #333; transition: opacity 0.4s; }
+#bs-input label { font-size: 14px; color: #555; }
+#bs-input input { width: 100%; box-sizing: border-box; padding: 12px 16px; border: 1.5px dashed #9a9a9a; border-radius: 0; background: #fff; color: #111; font: 400 clamp(17px, 1.8vw, 24px)/1.4 var(--f-office); }
+#bs-input input:focus { outline: 2px solid var(--sel); outline-offset: 2px; border-style: solid; }
+#bs-input small { color: #777; font-size: 12px; }
+
+/* ---------- 操作の帯 ---------- */
+#bs-hud {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 14px;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  color: #fff; font: 12px/1.4 var(--f-jp); pointer-events: none;
+}
+#bs[data-ui="light"] #bs-hud { color: #2b2f37; }
+#bs-hud > * { pointer-events: auto; }
+.bs-ctl, .bs-hint { opacity: 0; transition: opacity 0.4s; }
+#bs.bs-mouse .bs-ctl, #bs.bs-mouse .bs-hint, #bs-hud:focus-within .bs-ctl { opacity: 1; }
+@media (hover: none) { .bs-ctl { opacity: 0.75; } .bs-hint { display: none; } }
+.bs-ctl { display: flex; gap: 6px; }
+.bs-ctl button { all: unset; box-sizing: border-box; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; cursor: pointer; background: rgba(127, 127, 127, 0.18); }
+.bs-ctl button:hover { background: rgba(127, 127, 127, 0.3); }
+.bs-ctl button:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+.bs-ctl svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.bs-ctl .i-play path { fill: currentColor; stroke: none; }
+#bs-auto .i-pause, #bs.bs-auto #bs-auto .i-play { display: none; }
+#bs.bs-auto #bs-auto .i-pause { display: block; }
+#bs-snd .i-off, #bs.bs-muted #bs-snd .i-on { display: none; }
+#bs.bs-muted #bs-snd .i-off { display: block; }
+.bs-hint { color: inherit; opacity: 0; letter-spacing: 0.04em; }
+#bs.bs-mouse .bs-hint { opacity: 0.6; }
+.bs-spacer { flex: 1; }
+.bs-count { font: 500 12px/1 var(--f-mono); letter-spacing: 0.08em; opacity: 0.55; font-variant-numeric: tabular-nums; }
+#bs-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(127, 127, 127, 0.16); }
+#bs-bar i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); }
+#bs-bar-i { background: currentColor; opacity: 0.45; }
+#bs-fill { background: var(--sel); }
+
+/* ---------- 発表者メモと操作一覧 ---------- */
+#bs-notes { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 6px; padding: 18px max(24px, env(safe-area-inset-right, 0px)) calc(56px + env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px)); background: var(--panel); color: #f2f4f8; }
+#bs-notes p { margin: 0; max-width: 70ch; font-size: 18px; line-height: 1.6; white-space: pre-line; }
+#bs-notes small { color: var(--dim); font: 12px var(--f-mono); }
+#bs-help { position: absolute; right: max(24px, env(safe-area-inset-right, 0px)); bottom: calc(64px + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: auto auto; gap: 6px 22px; padding: 18px 22px; background: var(--panel); color: #f2f4f8; font-size: 14px; }
+#bs-help b { font-weight: 500; }
+#bs-help span { color: var(--dim); }
+
+/* ---------- WebGL2 が無い端末の文章版 ---------- */
+#bs-doc { display: none; }
+#bs.bs-nogl #bs-gl, #bs.bs-nogl #bs-hud, #bs.bs-nogl #bs-poster { display: none; }
+#bs.bs-nogl { overflow: auto; }
+#bs.bs-nogl #bs-doc { display: block; max-width: 40em; margin: 0 auto; padding: 48px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px)); color: var(--ink); line-height: 1.8; user-select: text; }
+#bs-doc h1 { font-size: 28px; } #bs-doc h2 { margin: 1.8em 0 0.2em; font-size: 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-ask, #bs-gl, #bs-poster { transition: none; }
+  .bs-ask .pc { animation: none; }
+}

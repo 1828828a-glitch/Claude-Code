@@ -1,0 +1,48 @@
+<title>フリオチ入門</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Dela+Gothic+One&family=Inter+Tight:wght@300;500;700&family=JetBrains+Mono:wght@400;500&family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
+<style>
+/*__CSS__*/
+</style>
+
+<div id="bs" data-ui="light">
+  <canvas id="bs-gl" aria-hidden="true"></canvas>
+  <!-- WebGL の最初の1枚が出るまでの仮の表紙。中身は退屈なスライドと同じ -->
+  <div id="bs-poster" aria-hidden="true"><div><h1>フリオチ入門</h1><p>クリックしてサブタイトルを入力</p></div></div>
+  <div id="bs-text"></div>
+  <div id="bs-fx" aria-hidden="true"></div>
+  <div id="bs-live" class="bs-sr" aria-live="polite"></div>
+  <form id="bs-input" data-bs-ui hidden autocomplete="off">
+    <label for="bs-input-text">あなたのフリを一行で</label>
+    <input id="bs-input-text" type="text" maxlength="40" placeholder="例：今日は大事な発表があります" enterkeyhint="done">
+    <small>この欄は入力できます。保存も送信もしません。</small>
+  </form>
+  <div id="bs-hud">
+    <div class="bs-ctl" data-bs-ui>
+      <button id="bs-prev" type="button" aria-label="前へ" title="前へ（←）"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button id="bs-next" type="button" aria-label="次へ" title="次へ（→ / クリック）"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+      <button id="bs-auto" type="button" aria-label="自動再生" aria-pressed="false" title="自動再生（A）"><svg class="i-play" viewBox="0 0 16 16"><path d="M5 3.2v9.6L12.5 8z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg></button>
+      <button id="bs-snd" type="button" aria-label="音" aria-pressed="true" title="音（M）"><svg class="i-on" viewBox="0 0 16 16"><path d="M2.5 6.2h2.3L8 3.4v9.2L4.8 9.8H2.5zM10.6 5.6a3.4 3.4 0 0 1 0 4.8M12.4 3.8a6 6 0 0 1 0 8.4"/></svg><svg class="i-off" viewBox="0 0 16 16"><path d="M2.5 6.2h2.3L8 3.4v9.2L4.8 9.8H2.5zM10.8 6.2l3 3.6M13.8 6.2l-3 3.6"/></svg></button>
+      <button id="bs-fs" type="button" aria-label="全画面" title="全画面（F）"><svg viewBox="0 0 16 16"><path d="M2.8 6V2.8H6M10 2.8h3.2V6M13.2 10v3.2H10M6 13.2H2.8V10"/></svg></button>
+    </div>
+    <div class="bs-hint">クリックか → で次へ　← で戻る　A 自動再生<span class="bs-hint-fs">　F 全画面</span>　M 音　N メモ</div>
+    <div class="bs-spacer"></div>
+    <div class="bs-count"><b id="bs-n">01</b> / <span id="bs-N">01</span></div>
+    <div id="bs-bar"><i id="bs-bar-i"></i><i id="bs-fill"></i></div>
+  </div>
+  <aside id="bs-notes" data-bs-ui hidden aria-label="発表者メモ"><p></p><small></small></aside>
+  <aside id="bs-help" data-bs-ui hidden aria-label="操作">
+    <b>次へ</b><span>→、スペース、クリック</span>
+    <b>戻る</b><span>←、右クリック</span>
+    <b>自動再生</b><span>A</span>
+    <b>全画面</b><span>F</span>
+    <b>音</b><span>M</span>
+    <b>発表者メモ</b><span>N</span>
+    <b>最初と最後</b><span>Home と End</span>
+  </aside>
+  <div id="bs-doc"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.1/three.min.js"></script>
+<!--__JS__-->
