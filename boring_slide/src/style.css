@@ -52,10 +52,10 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .bs-cap { margin: 1.1em 0 0; max-width: 46em; font-size: clamp(13px, 1.25vw, 19px); line-height: 1.7; letter-spacing: 0.04em; }
 .tone-light { color: #fff; text-shadow: 0 1px 24px rgba(0, 0, 0, 0.35); }
 .tone-light .em { color: var(--em-on-dark); }
-.tone-light .bs-cap, .tone-light .bs-kicker { color: rgba(255, 255, 255, 0.78); }
+.tone-light .bs-cap, .tone-light .bs-kicker { color: rgba(255, 255, 255, 0.82); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.45); }
 .tone-dark { color: var(--ink); }
 .tone-dark .em { color: var(--em-on-light); }
-.tone-dark .bs-cap, .tone-dark .bs-kicker { color: rgba(21, 23, 28, 0.66); }
+.tone-dark .bs-cap, .tone-dark .bs-kicker { color: rgba(21, 23, 28, 0.72); text-shadow: 0 0 14px rgba(255, 255, 255, 0.7); }
 
 /* ---------- 編集画面の小道具 ---------- */
 .bs-sel { position: absolute; left: 0; top: 0; border: 1.5px solid var(--sel, #2747ff); transform-origin: center; box-sizing: border-box; }
@@ -81,7 +81,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .bs-tag { position: absolute; left: 0; top: 0; padding: 4px 10px; border-radius: 3px; background: rgba(255, 255, 255, 0.92); color: #1d2027; font: 500 14px/1.5 var(--f-jp); white-space: nowrap; }
 .bs-tag.tone-dark { background: rgba(14, 16, 22, 0.8); color: #fff; }
 
-/* ---------- AIに頼む（ask バー） ---------- */
+/* ---------- ask バー（この作品では「フリ」欄） ---------- */
 .bs-ask {
   position: absolute; left: 50%; bottom: max(76px, 13vh); transform: translateX(-50%) translateY(10px);
   width: min(78vw, 440px); display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; box-sizing: border-box;
@@ -133,6 +133,8 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 #bs.bs-mouse .bs-hint { opacity: 0.6; }
 .bs-spacer { flex: 1; }
 .bs-count { flex: none; white-space: nowrap; font: 500 12px/1 var(--f-mono); letter-spacing: 0.08em; opacity: 0.55; font-variant-numeric: tabular-nums; }
+/* 白いスライドの間は、スライド自身の頁番号だけを見せる（右下で重ならないように） */
+#bs[data-scene="slide"] .bs-count, #bs[data-scene="outro"] .bs-count { visibility: hidden; }
 #bs-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(127, 127, 127, 0.16); }
 #bs-bar i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); }
 #bs-bar-i { background: currentColor; opacity: 0.45; }
