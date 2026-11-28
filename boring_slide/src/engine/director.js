@@ -332,7 +332,8 @@
   function setMuteUi(m) { if (hud.snd) hud.snd.setAttribute('aria-pressed', String(!m)); stage.classList.toggle('bs-muted', !!m); }
   function bind() {
     const $ = (s) => stage.querySelector(s);
-    hud = { n: $('#bs-n'), N: $('#bs-N'), bar: $('#bs-bar-i'), fill: $('#bs-fill'), auto: $('#bs-auto'), snd: $('#bs-snd'), fs: $('#bs-fs'), prev: $('#bs-prev'), next: $('#bs-next'), notes: $('#bs-notes'), help: $('#bs-help') };
+    hud = { n: $('#bs-cur'), N: $('#bs-total'),   // id は大文字小文字だけで区別しない（互換モードでは同じ扱いになる）
+             bar: $('#bs-bar-i'), fill: $('#bs-fill'), auto: $('#bs-auto'), snd: $('#bs-snd'), fs: $('#bs-fs'), prev: $('#bs-prev'), next: $('#bs-next'), notes: $('#bs-notes'), help: $('#bs-help') };
     const isUi = (e) => !!(e.target.closest && e.target.closest('a,button,input,textarea,select,[data-bs-ui]'));
     stage.addEventListener('pointerdown', (e) => {
       if (isUi(e) || e.button > 0) return;

@@ -19,7 +19,12 @@
     office: { root: 48, chord: [], cutoff: 300, level: 0, air: 0.01 },                         // 会議室の空調だけ
     dawn: { root: 50, chord: [0, 7, 14, 16, 21], cutoff: 900, level: 0.16, air: 0.02 },        // 明け方の道
     white: { root: 53, chord: [0, 7, 12, 16, 23], cutoff: 1300, level: 0.15, air: 0.015 },     // 白い並び
-    hall: { root: 45, chord: [0, 7, 15, 22], cutoff: 520, level: 0.16, air: 0.03 },            // 暗い大広間
+    hall: { root: 45, chord: [0, 7, 15, 22], cutoff: 520, level: 0.16, air: 0.03 },            // 青白い廊下
+    night: { root: 44, chord: [0, 7, 15, 19], cutoff: 600, level: 0.15, air: 0.02 },           // 夜の工房
+    city: { root: 52, chord: [0, 7, 10, 15, 19], cutoff: 1000, level: 0.15, air: 0.02 },       // 夜の街
+    neon: { root: 47, chord: [0, 7, 10, 14, 17], cutoff: 1500, level: 0.14, air: 0.012 },      // 青い光の作業場
+    sea: { root: 48, chord: [0, 7, 12, 16, 23], cutoff: 760, level: 0.16, air: 0.045 },        // 夕暮れの水辺
+    wide: { root: 53, chord: [0, 7, 12, 16, 19, 23], cutoff: 1400, level: 0.17, air: 0.025 },  // 明るい空
   };
   A.MOODS = MOODS;
   let scale = [0, 2, 4, 7, 9], scaleRoot = 62, curMood = 'silence';

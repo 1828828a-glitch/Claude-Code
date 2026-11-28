@@ -1,4 +1,4 @@
-<title>フリオチ入門</title>
+<title>可能性の、その先へ</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,13 +10,13 @@
 <div id="bs" data-ui="light">
   <canvas id="bs-gl" aria-hidden="true"></canvas>
   <!-- WebGL の最初の1枚が出るまでの仮の表紙。中身は退屈なスライドと同じ -->
-  <div id="bs-poster" aria-hidden="true"><div><h1>フリオチ入門</h1><p>クリックしてサブタイトルを入力</p></div></div>
+  <div id="bs-poster" aria-hidden="true"><div><h1>自己紹介</h1><p>クリックしてサブタイトルを入力</p></div></div>
   <div id="bs-text"></div>
   <div id="bs-fx" aria-hidden="true"></div>
   <div id="bs-live" class="bs-sr" aria-live="polite"></div>
   <form id="bs-input" data-bs-ui hidden autocomplete="off">
-    <label for="bs-input-text">あなたのフリを一行で</label>
-    <input id="bs-input-text" type="text" maxlength="40" placeholder="例：今日は大事な発表があります" enterkeyhint="done">
+    <label for="bs-input-text">あなたの、できたらいいのに</label>
+    <input id="bs-input-text" type="text" maxlength="40" placeholder="ずっと温めていたアイデアを形にしたい" enterkeyhint="done">
     <small>この欄は入力できます。保存も送信もしません。</small>
   </form>
   <div id="bs-hud">
@@ -29,7 +29,7 @@
     </div>
     <div class="bs-hint">クリックか → で次へ　← で戻る　A 自動再生<span class="bs-hint-fs">　F 全画面</span>　M 音　N メモ</div>
     <div class="bs-spacer"></div>
-    <div class="bs-count"><b id="bs-n">01</b> / <span id="bs-N">01</span></div>
+    <div class="bs-count"><b id="bs-cur">01</b> / <span id="bs-total">01</span></div>
     <div id="bs-bar"><i id="bs-bar-i"></i><i id="bs-fill"></i></div>
   </div>
   <aside id="bs-notes" data-bs-ui hidden aria-label="発表者メモ"><p></p><small></small></aside>

@@ -6,6 +6,10 @@
     {
       "paths": ["furiochi_lab/data/", "furiochi_lab/web/src/", "furiochi_lab/engine/ai_coach.py", "furiochi_lab/engine/rubric.py"],
       "message": "Web版に埋め込まれる部品です。作業の区切りで python3 furiochi_lab/web/build.py を実行し、Web版を作り直してください。"
+    },
+    {
+      "paths": ["boring_slide/src/"],
+      "message": "プレゼンの部品です。python3 boring_slide/build.py で組み立て直し、node boring_slide/tools/shot.mjs で変えたシーンを撮って確かめてください。公開済みなら Artifact も出し直します。"
     }
   ]
 }

@@ -1,6 +1,6 @@
 /* ---- engine/overlay.js ----
    BS.overlay : 絵の上に重ねる文字の層。拍ごとの見出しと補足を、監督の時計で1字ずつ出す（時計で決まるので静止画も同じになる）。
-                「AIに頼む」入力欄（ask バー）もここ。チャエン版の、一行頼むと次の世界が開く仕掛け。
+                ask バー（一行を打って送ると、その点から次の世界が開く入力欄）もここ。見出しは BS.meta.askLabel で変える。
    BS.editor  : スライド編集ソフトの小道具。選択枠、キャレット、名前付きカーソル、右クリックメニュー、注記。
                 毎フレーム呼んでいる間だけ見え、呼ぶのをやめたフレームで消える（即時モード）。
    位置はすべて舞台（#bs）左上からの CSS ピクセル。 */
@@ -90,10 +90,14 @@
   let bar = null, barKey = '';
   O.ask = function (p) {
     if (!root) return;
-    if (!p || !p.text) { if (bar) { const old = bar; bar = null; barKey = ''; old.classList.remove('on'); setTimeout(() => old.remove(), 400); } return; }
+    if (!p || !p.text) {
+      if (bar) { const old = bar; bar = null; barKey = ''; old.classList.remove('on'); if (BS.params.still) old.remove(); else setTimeout(() => old.remove(), 400); }   // 静止画では消える途中を写さない
+      return;
+    }
     if (!bar) {
       bar = document.createElement('div'); bar.className = 'bs-ask';
-      bar.innerHTML = '<span class="pl">AIに頼む</span><span class="pt"></span><i class="pc"></i><b class="pd"></b>';
+      bar.innerHTML = '<span class="pl"></span><span class="pt"></span><i class="pc"></i><b class="pd"></b>';
+      bar.querySelector('.pl').textContent = (BS.meta && BS.meta.askLabel) || 'AIに頼む';   // 欄の見出し。台本の meta で変えられる
       root.appendChild(bar);
       const el = bar; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
       if (BS.params.still) el.classList.add('on', 'now');

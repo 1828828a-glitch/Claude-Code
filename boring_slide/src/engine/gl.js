@@ -12,6 +12,8 @@
   // ---------- GLSL の共通部品（名前はすべて bs で始める） ----------
   BS.glsl = {};
   BS.glsl.vert = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+  // 3D の板に貼るシェーダー用の頂点シェーダー（uv を渡すだけ）
+  BS.glsl.vertMesh = /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
   BS.glsl.common = /* glsl */ `
 #define BS_PI 3.14159265359
 float bsLuma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -195,7 +197,7 @@ void main(){
   col += (bsIGN(gl_FragCoord.xy) - 0.5) / 255.0;      // ディザ。空のグラデーションに段が出ないように
   gl_FragColor = vec4(col, 1.0);
 }`;
-  // A から B への切り替え。uType: 0 fade / 1 iris（円が開く）/ 2 wipe（ゆらぐ境目）/ 3 flash（白を通る）/ 4 cut / 5 slide（横に送る）
+  // A から B への切り替え。uType: 0 fade / 1 iris（円が開く）/ 2 wipe（ゆらぐ境目）/ 3 flash（白を通る）/ 4 cut / 5 slide（横に送る）/ 6 doors（中央から左右に開く）
   const TRANS = BS.glsl.common + BS.glsl.noise + /* glsl */ `
 uniform sampler2D tA; uniform sampler2D tB; uniform float uP; uniform int uType; uniform vec2 uCenter; uniform vec2 uDir;
 uniform float uAspect; uniform vec3 uColor; uniform float uR0; varying vec2 vUv;
@@ -226,12 +228,19 @@ void main(){
     vec2 ua = vUv + o, ub = vUv + o - normalize(uDir);
     bool inA = all(greaterThanEqual(ua, vec2(0.0))) && all(lessThanEqual(ua, vec2(1.0)));
     col = inA ? texture2D(tA, ua).rgb : texture2D(tB, ub).rgb;
+  } else if (uType == 6){
+    float e = uP < 0.5 ? 4.0 * uP * uP * uP : 1.0 - pow(-2.0 * uP + 2.0, 3.0) / 2.0;
+    float x = abs(vUv.x - 0.5) * 2.0, edge = x - e;
+    float open = 1.0 - smoothstep(-0.003, 0.003, edge);
+    float rim = exp(-abs(edge) * 80.0) * (1.0 - smoothstep(0.7, 1.0, uP));
+    vec2 o = vec2(sign(vUv.x - 0.5) * e * 0.5, 0.0);                     // 古い絵は扉のように左右へ押し開かれる
+    col = mix(texture2D(tA, clamp(vUv - o, 0.0, 1.0)).rgb, b, open) + uColor * rim * 1.4;
   } else {
     col = mix(a, b, smoothstep(0.0, 1.0, uP));
   }
   gl_FragColor = vec4(col, 1.0);
 }`;
-  const TYPES = { fade: 0, iris: 1, wipe: 2, flash: 3, cut: 4, slide: 5 };
+  const TYPES = { fade: 0, iris: 1, wipe: 2, flash: 3, cut: 4, slide: 5, doors: 6 };
 
   class Post {
     constructor() {

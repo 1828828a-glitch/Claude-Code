@@ -14,6 +14,7 @@
   --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   color-scheme: light;
 }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--f-jp); }
 
@@ -77,7 +78,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .bs-menu .mi.hot { background: var(--sel); color: #fff; }
 .bs-menu kbd { font: 11px/1.9 var(--f-mono); opacity: 0.7; }
 .bs-menu hr { margin: 4px 0; border: 0; border-top: 1px solid #e3e6ec; }
-.bs-tag { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 3px; background: rgba(255, 255, 255, 0.92); color: #1d2027; font: 500 12px/1.5 var(--f-jp); white-space: nowrap; }
+.bs-tag { position: absolute; left: 0; top: 0; padding: 4px 10px; border-radius: 3px; background: rgba(255, 255, 255, 0.92); color: #1d2027; font: 500 14px/1.5 var(--f-jp); white-space: nowrap; }
 .bs-tag.tone-dark { background: rgba(14, 16, 22, 0.8); color: #fff; }
 
 /* ---------- AIに頼む（ask バー） ---------- */
@@ -95,7 +96,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .bs-ask .pd { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #e7e9ee; transition: background 0.2s, transform 0.2s; }
 .bs-ask.sent .pd { background: var(--sel); transform: scale(0.9); }
 .bs-ask.sent .pc { display: none; }
-.bs-ask.mode-dock { left: max(24px, env(safe-area-inset-left, 0px)); bottom: max(64px, calc(env(safe-area-inset-bottom, 0px) + 64px)); width: auto; max-width: 60vw; transform: scale(0.78); transform-origin: 0 100%; opacity: 0.85; }
+.bs-ask.mode-dock { left: max(24px, env(safe-area-inset-left, 0px)); bottom: max(64px, calc(env(safe-area-inset-bottom, 0px) + 64px)); width: auto; max-width: max(60vw, min(92vw, 420px)); transform: scale(0.78); transform-origin: 0 100%; opacity: 0.85; }
 .bs-ask.mode-dock.tone-light { background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: none; backdrop-filter: blur(8px); }
 .bs-ask.mode-dock.tone-light .pl { color: rgba(255, 255, 255, 0.7); }
 @keyframes bs-blink { 50% { opacity: 0; } }
@@ -131,7 +132,7 @@ body { margin: 0; overflow: hidden; background: var(--paper); color: var(--ink);
 .bs-hint { color: inherit; opacity: 0; letter-spacing: 0.04em; }
 #bs.bs-mouse .bs-hint { opacity: 0.6; }
 .bs-spacer { flex: 1; }
-.bs-count { font: 500 12px/1 var(--f-mono); letter-spacing: 0.08em; opacity: 0.55; font-variant-numeric: tabular-nums; }
+.bs-count { flex: none; white-space: nowrap; font: 500 12px/1 var(--f-mono); letter-spacing: 0.08em; opacity: 0.55; font-variant-numeric: tabular-nums; }
 #bs-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(127, 127, 127, 0.16); }
 #bs-bar i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(0); }
 #bs-bar-i { background: currentColor; opacity: 0.45; }

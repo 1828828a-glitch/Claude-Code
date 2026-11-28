@@ -8,6 +8,8 @@ Claude Code が毎回最初に読むファイル。中身は2つのアプリと�
 
 エニアグラム統合タイプ判定は enneagram_tool と streamlit_app.py。
 
+退屈なスライドから3Dの世界へ移るプレゼンのキットは boring_slide。いまの中身は工藤大輝さんの自己紹介で、台本は boring_slide/src/story.js の1か所にある。仕組みと作り方は boring_slide/README.md。
+
 テストは tests にあり、python3 -m pytest -q tests で20秒ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。
 
 ## 動かし方
@@ -18,6 +20,8 @@ scripts/with-env streamlit run furiochi_app.py
 scripts/with-env python -m furiochi_lab
 python3 furiochi_lab/web/build.py furiochi-lab.html
 python3 scripts/check_candidates.py
+python3 boring_slide/build.py boring-slide.html
+node boring_slide/tools/shot.mjs boring-slide.html 撮影先/
 ```
 
 ## 鍵
