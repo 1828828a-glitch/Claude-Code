@@ -8,9 +8,12 @@
 python3 boring_slide/build.py 出力先.html          # 1枚の HTML に組み立てる。claude.ai の Artifact にそのまま載る
 node boring_slide/tools/shot.mjs 出力先.html 撮影先/    # 全部の拍を静止画で撮る
 node boring_slide/tools/shot.mjs 出力先.html 撮影先/ scale:1 human   # シーンと拍を指定して撮る
+node boring_slide/tools/shot.mjs 出力先.html 撮影先/ --clean --q=high --w=1920 --h=1080   # 見出しや操作の帯を消し、3D の絵だけを撮る
 ```
 
 開いたら、クリックか → で次へ、← で戻る。A で自動再生、F で全画面、M で音、N で発表者メモ。#escape のように URL の末尾にシーン名を付けると、そこから始まる。
+
+めくる形式のスライドに移すときは、--clean で撮った絵を背景に敷き、見出しと補足と発表者メモを台本から写す。工藤さん版は claude.ai のスライドとして31枚に組んであり、PowerPoint や PDF にも書き出せる。
 
 ## 3本の作例の仕組み
 

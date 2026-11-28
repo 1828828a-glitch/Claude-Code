@@ -1,5 +1,5 @@
 // 組み立てた HTML を Playwright で開き、拍ごとの静止画を撮る。
-// 使い方: node boring_slide/tools/shot.mjs <組み立てた.html> <出力フォルダ> [scene[:beat[:秒]] ...] [--w=1600 --h=900 --settled]
+// 使い方: node boring_slide/tools/shot.mjs <組み立てた.html> <出力フォルダ> [scene[:beat[:秒]] ...] [--w=1600 --h=900 --settled --clean --q=high]
 //   引数でシーンを指定しなければ、台本のすべての拍を、拍の終わり近く（自動再生の秒数の 85%）で撮る。
 // ページは ?still=1 で開く。監督の BS.dev.renderStill が、その瞬間の絵を時計から作り直して描く。
 import { createRequire } from 'node:module';
@@ -25,6 +25,8 @@ page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto('file://' + path.resolve(file) + '?still=1&q=' + (opt.q || 'mid'));
 await page.waitForFunction(() => window.BS && window.BS.dev && window.BS.dev.ready, null, { timeout: 60000 });
 await page.evaluate(() => document.fonts.ready);
+// --clean: 見出し、編集画面の小道具、操作の帯を消して、3D の絵だけを撮る（スライドの背景に敷くとき）
+if (opt.clean) await page.addStyleTag({ content: '#bs-text, #bs-fx, #bs-hud, #bs-input { display: none !important; }' });
 const info = await page.evaluate(() => BS.dev.info());
 console.log(await page.evaluate(() => BS.dev.glInfo()));
 
