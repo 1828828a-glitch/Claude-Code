@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """crack: a 40 second film drawn only with words from crack Inc.'s website.
 
-Same engine as film.py, different raw material. Every character on screen
-is cut from COPY below, the lines crack puts on its own site, and the score
-is synthesised here as well. Only the glow and the backdrops are painted.
+Same engine as film.py, new scenes and a new score. Apart from the clock and
+floor numbers, the notes and the cursor, every character on screen is cut
+from COPY below, the lines crack puts on its own site. Only the glow and the
+backdrops are painted.
 
     python3 code_film/crack_film.py                                   # 1080x1350
     python3 code_film/crack_film.py --scale 0.5 --out code_film/out/c.mp4

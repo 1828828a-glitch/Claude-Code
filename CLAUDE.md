@@ -1,6 +1,6 @@
 # このリポジトリでの決まり
 
-Claude Code が毎回最初に読むファイル。中身は2つのアプリと、それを触るときの決まり。
+Claude Code が毎回最初に読むファイル。中身は2つのアプリと code_film の動画、それらを触るときの決まり。
 
 ## 中身
 
@@ -8,7 +8,7 @@ Claude Code が毎回最初に読むファイル。中身は2つのアプリと�
 
 エニアグラム統合タイプ判定は enneagram_tool と streamlit_app.py。
 
-code_film は、自分のソースの文字だけで描く40秒の3D動画と、その音を作るスクリプト。crack_film.py は同じ仕組みで、crack株式会社のサイトのコピーから作る版。詳しくは code_film/README.md。
+code_film の film.py は、自分のソースの文字だけで40秒の3D動画を描き、音も同じファイルで作る。crack_film.py は同じ仕組みで、crack株式会社のサイトのコピーから作る版。詳しくは code_film/README.md。
 
 テストは tests にあり、python3 -m pytest -q tests で20秒ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。
 
@@ -20,6 +20,8 @@ scripts/with-env streamlit run furiochi_app.py
 scripts/with-env python -m furiochi_lab
 python3 furiochi_lab/web/build.py furiochi-lab.html
 python3 scripts/check_candidates.py
+python3 code_film/film.py
+python3 code_film/crack_film.py
 ```
 
 ## 鍵
