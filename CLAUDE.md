@@ -8,6 +8,8 @@ Claude Code が毎回最初に読むファイル。中身は2つのアプリと�
 
 エニアグラム統合タイプ判定は enneagram_tool と streamlit_app.py。
 
+code_film は、自分のソースの文字だけで描く40秒の3D動画と、その音を作るスクリプト。詳しくは code_film/README.md。
+
 テストは tests にあり、python3 -m pytest -q tests で20秒ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。
 
 ## 動かし方
