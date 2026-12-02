@@ -76,7 +76,7 @@ def http_get(url, params=None, headers=None, timeout=30, retries=2, raw=False):
             if attempt < retries:
                 time.sleep(2)
                 continue
-            reason = getattr(e, "reason", None) or type(e).__name__
+            reason = SECRET_PARAM.sub(r"\1***", str(getattr(e, "reason", None) or type(e).__name__))
             raise SourceError(f"{reason} {_safe(url)}") from None
         except json.JSONDecodeError:
             raise SourceError(f"JSON ではない応答 {_safe(url)}") from None
