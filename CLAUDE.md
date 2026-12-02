@@ -8,6 +8,8 @@ Claude Code が毎回最初に読むファイル。中身は2つのアプリと�
 
 エニアグラム統合タイプ判定は enneagram_tool と streamlit_app.py。
 
+マッチカット動画のスキルは plugins/match-cut。公開ドメインの画像だけで、同じ形が同じ位置に重なり続ける短い動画を作る。.claude/skills/match-cut からリンクで読み、プラグインとしても配っている。落とした画像と書き出した動画はリポジトリに入れない。
+
 テストは tests にあり、python3 -m pytest -q tests で20秒ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。
 
 ## 動かし方
