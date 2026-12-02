@@ -74,7 +74,7 @@ Python や JSON を書くと、直後に post_edit_check が構文を確かめ�
 
 ユーザーに完了を伝える前に、検品係を通す。
 
-- kenpin：コードや文章を変えたら必ず。テスト、依頼と差分の突き合わせ、鍵の混入、Web版の作り直し漏れを見る
+- kenpin：コードや文章を変えたら必ず。テスト、依頼と差分の突き合わせ、鍵の混入、Web版の作り直し漏れを見る。足したテストが変更前のコードで落ちるかも試す
 - ja-text-checker：README、画面の文言、問題文、講評プロンプトなど、人が読む日本語を書いたとき
 - furiochi-problem-checker：furiochi_lab/data/problems.py の問題や候補を足したり直したりしたとき
 

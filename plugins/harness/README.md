@@ -42,7 +42,7 @@ claude plugin install harness@harness-kit --scope project
 | session_start.py | SessionStart | ブランチ、未コミットの数、.env にある鍵の名前だけを Claude に渡す |
 | post_edit_check.py | PostToolUse | 書いた直後に Python と JSON の構文を確かめる。作り直しが要るパスなら知らせる |
 | stop_tests.py | Stop | 未コミットの変更があればテストを回し、落ちていたら終わらせない |
-| kenpin | サブエージェント | 完了を伝える前の検品係。テスト、差分、鍵の混入を見て合否を返す |
+| kenpin | サブエージェント | 完了を伝える前の検品係。テスト、差分、鍵の混入を見て合否を返す。足したテストが変更前のコードで落ちるかも試す |
 | ja-text-checker | サブエージェント | 人が読む日本語を、AIっぽい言い回しと文体ルールで見る |
 | harness-setup | スキル | リポジトリごとの設定を作る導入の手順 |
 | with-env | bin | .env を実行時に読み込んで、後ろのコマンドを動かす |
