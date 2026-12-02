@@ -18,7 +18,7 @@ git status と git diff HEAD で変更範囲をつかむ。依頼に関係のな
 
 写すのは、git diff --name-only --diff-filter=d 起点 と git ls-files --others --exclude-standard に出たもののうち、テストのファイルと、conftest.py や fixture、補助のモジュール、データのようにテストだけが使うファイル。コードと、アプリが読むデータは写さない。
 
-次の形を1回の Bash で回す。起点は起点のコミットに、tests/test_x.py は写すファイルに置き換える。写すファイルが複数なら、mkdir -p と cp をファイルごとに並べる。python3 -m pytest -q --continue-on-collection-errors の後ろは、テストのコマンドから対象のパスと -x を外したものにする。名前は、今回変えた Python のモジュールのうち起点にもあるもの。パッケージに入っていないスクリプトは plugins.harness.scripts.guard のようにリポジトリ直下からの点区切りで書き、Python のモジュールを変えていないときは置き場所の表示を省く。テストのコマンドが pytest や .venv/bin/pytest で始まるなら、同じ環境の python の -m pytest にし、表示の python3 もその python にそろえる。依存を入れ直したり .env を写したりはしない。
+次の形を1回の Bash で回す。起点は起点のコミットに、tests/test_x.py は写すファイルに置き換える。写すファイルが複数なら、mkdir -p と cp をファイルごとに並べる。テストのコマンドに -q のほかのオプションがあれば、-x と対象のパスを除いて、--continue-on-collection-errors と写したファイルのあいだに入れる。名前は、今回変えた Python のモジュールのうち起点にもあるもの。パッケージに入っていないスクリプトは plugins.harness.scripts.guard のようにリポジトリ直下からの点区切りで書き、Python のモジュールを変えていないときは置き場所の表示を省く。テストのコマンドが pytest や .venv/bin/pytest で始まるなら、同じ環境の python を絶対パスで書いて -m pytest にし、表示の python3 もその python にそろえる。依存を入れ直したり .env を写したりはしない。
 
 ```bash
 cd "$(git rev-parse --show-toplevel)" && WT=$(mktemp -d) && WT=$(cd "$WT" && pwd -P) && echo "WT=$WT" && git worktree add --detach "$WT" 起点 && mkdir -p "$WT/$(dirname tests/test_x.py)" && cp tests/test_x.py "$WT/tests/test_x.py" && (cd "$WT" && python3 -c 'import 名前; print(名前.__file__)' && python3 -m pytest -q --continue-on-collection-errors tests/test_x.py) ; git worktree remove --force "$WT"
@@ -26,9 +26,9 @@ cd "$(git rev-parse --show-toplevel)" && WT=$(mktemp -d) && WT=$(cd "$WT" && pwd
 
 括弧の中で回すのは、元の作業ツリーにいたまま一時ディレクトリのテストを指すと、変更後のコードが読まれるから。pytest で始めないのも同じで、python3 -m なら今いるディレクトリのコードを先に読む。--continue-on-collection-errors を付けるのは、1つのファイルの import の失敗で、ほかのファイルのテストまで止まらないようにするため。pwd -P で実体のパスにそろえるのは、あとで __file__ と比べるときに macOS の /var と /private/var が食い違わないようにするため。mktemp と cd を1つの $( ) にまとめると、mktemp が失敗したときに cd "" が今いるディレクトリのまま通り、WT がそこを指してしまう。remove だけは ; で括弧の外に置き、テストが落ちても一時ディレクトリが消えるようにする。
 
-表示された置き場所が $WT の外か、表示に失敗したときは、editable インストールなどで元のコードを読んでいるおそれがあるので、テストの結果を判定に使わない。pytest が始まる前に止まったときも同じで、どこで止まったかを確かめられなかった項目に書く。一時ディレクトリが残ったら、表示しておいた WT のパスだけを git worktree remove --force で消す。worktree になる前に止まって空のディレクトリだけが残ったら、そのパスを rmdir で消す。
+表示された置き場所が $WT の外か、表示に失敗したときは、editable インストールなどで元のコードを読んでいるおそれがあるので、テストの結果を判定に使わない。pytest が始まる前に止まったときも同じで、どこで止まったかを確かめられなかった項目に書く。一時ディレクトリが残ったら、表示しておいた WT のパスだけを git worktree remove --force で消す。worktree になる前に止まって空のディレクトリだけが残ったら、表示しておいた絶対パスをそのまま書いて rmdir で消す。$WT のまま書くと Claude Code の安全確認に止められる。
 
-落ちたテストは、落ちた理由まで見る。テストの本体で落ちた FAILED は、アサーションでも例外でも落ちたと見なす。ただし、作業ツリーに無い .gitignore のファイルや .env の値が無いせいで落ちたものは、ふだんの実行で通っていれば確かめられなかった側に回す。集める段階や準備の段階で落ちた ERROR は中身で分け、依存や fixture、conftest の欠けは確かめられなかった側に入れる。今回足したモジュールや名前が起点に無いための import の失敗は、機能の追加なら落ちた側に数える。直しでは、直したところのテストが本体まで届いて落ちたかで見て、import で止まったものは確かめられなかった側とする。整理で名前や置き場所、引数を変えたために起点で名前が見つからず落ちたものは、import の失敗でも本体の AttributeError や TypeError でも、確かめられなかった側に置く。
+落ちたテストは、落ちた理由まで見る。テストの本体で落ちた FAILED は、アサーションでも例外でも落ちたと見なす。ただし、一時ディレクトリに無い .gitignore のファイルや .env の値が無いせいで落ちたものは、ふだんの実行で通っていれば確かめられなかった側に回す。集める段階や準備の段階で落ちた ERROR は中身で分け、依存や fixture、conftest の欠けは確かめられなかった側に入れる。今回足したモジュールや名前が起点に無いための import の失敗は、機能の追加なら落ちた側に数える。直しでは、直したところのテストが本体まで届いて落ちたかで見て、import で止まったものは確かめられなかった側とする。整理で名前や置き場所、引数を変えたために起点で名前が見つからず落ちたものは、import の失敗でも本体の AttributeError や TypeError でも、確かめられなかった側に置く。
 
 直しや機能の追加なら、少なくとも1つ落ちるのが正しい。落ちたものが無く全部通ったら、そのテストは変更が消えても気づけないので、テスト名を添えて、気になったが直さなくてもよい点として報告の最後に書く。確かめられなかったものが混じるなら、全部通ったとは扱わない。振る舞いを変えない整理なら、全部通るのが正しい。整理なのに本体で落ちたら、振る舞いが変わったおそれがあるので直すべき点に挙げる。
 
