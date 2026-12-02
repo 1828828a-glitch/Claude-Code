@@ -2010,13 +2010,16 @@ def main(argv=None, default_out=None, description="Render the film made of its o
     args = ap.parse_args(argv)
     configure(args.scale)
     if args.wav:
+        os.makedirs(os.path.dirname(os.path.abspath(args.wav)), exist_ok=True)
         write_wav(args.wav, compose())
         return
     if args.still is not None:
         if not 0.0 <= args.still < DURATION:
             ap.error("--still must be between 0 and %g seconds" % DURATION)
         img = (np.clip(render_at(args.still), 0, 1) * 255 + 0.5).astype(np.uint8)
-        Image.fromarray(img).save(args.png or "still_%05.2f.png" % args.still)
+        png = args.png or "still_%05.2f.png" % args.still
+        os.makedirs(os.path.dirname(os.path.abspath(png)), exist_ok=True)
+        Image.fromarray(img).save(png)
         return
     prepare()
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

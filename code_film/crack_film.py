@@ -65,7 +65,7 @@ def zen(s):
 
 
 F.use_material([zen(s) for s in COPY], [np.full(len(s), i, np.int8) for i, s in enumerate(COPY)],
-               font_files=JP_FONTS, ref="あ", extra=zen("0123456789Fs.|") + "♪♫")
+               font_files=JP_FONTS, ref="あ", extra=zen("0123456789F|") + "♪♫")
 
 
 def ids(text):
@@ -203,7 +203,7 @@ def draw_butterfly(cv, assets, p, fwd, t, hue, phase, scale=1.0, inten=1.2):
             col = hsv(hue + tone + 0.08 * r, 0.75 - 0.3 * np.clip(1 - r * 1.6, 0, 1), 1.0)
             cv.glyphs(P, 0.055 * scale, sheet.ch, col, inten * (0.7 + 0.5 * np.clip(1 - r, 0, 1)))
     body = p + np.outer(np.linspace(-0.3, 0.35, 8), fwd) * scale
-    cv.glyphs(body, 0.07 * scale, ids("｜" * 8), (0.3, 0.25, 0.2), 0.8)
+    cv.glyphs(body, 0.07 * scale, text_run(8, int(hue * 1000))[0], (0.3, 0.25, 0.2), 0.8)
 
 
 # ------------------------------------------------------------------ assets --
@@ -403,15 +403,18 @@ def word_mask():
         ImageDraw.Draw(im).text((20, 20), "crack", fill=255, font=font)
         m = np.asarray(im) > 128
     ys, xs = np.nonzero(m)
+    if not len(ys):
+        sys.exit("--logo: no shape found in %s (it is blank or fully transparent)" % LOGO["path"])
     return m[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
 @lru_cache(maxsize=4)
-def word_layout(width, gh, seed=0):
+def word_layout(width, gh, seed=0, max_height=None):
+    """Glyphs filling the word (or logo), fitted inside width x max_height."""
     m = word_mask()
     h, w = m.shape
-    scale = width / w
-    height = h * scale
+    scale = width / w if max_height is None else min(width / w, max_height / h)
+    width, height = w * scale, h * scale
     cw = gh * F.ASPECT
     xs, ys = np.arange(-width / 2, width / 2, cw), np.arange(height / 2, -height / 2, -gh)
     X, Y = np.meshgrid(xs, ys)
@@ -433,7 +436,7 @@ def word_layout(width, gh, seed=0):
 
 @lru_cache(maxsize=1)
 def word_assets():
-    L = word_layout(9.0, 0.09)
+    L = word_layout(9.0, 0.09, 0, 3.4)
     net = Fracture((-4.8, 0.1), 21, [0.0], length=(10.5, 11.0), step=0.12, speed=8.0, fork=0.08, depth=2,
                    wobble=0.07)
     d, near = nearest(L.P[:, :2], net.pts)
@@ -821,7 +824,7 @@ def scene_end(cv, u, dur):
         vis = net.t <= tc
         Q = np.concatenate([net.pts[vis], np.full((vis.sum(), 1), 0.1)], 1)
         cv.glyphs(Q, 0.12, net.ch[vis], GOLD, 2.2 * fade)
-    L = word_layout(4.2, 0.06, 5)
+    L = word_layout(4.2, 0.06, 5, 1.4)
     k = smooth(span(cv.t, END_CRACK + 0.2, END_CRACK + 0.8))
     if k > 0:
         cv.glyphs(L.P + np.array([0.0, -2.4, 0.0]), 0.06, L.ch, WHITE, 1.4 * k * fade)
@@ -841,7 +844,7 @@ SCENE_FUNCS = {"wall": scene_wall, "sky": scene_sky, "clock": scene_clock, "eye"
 
 def prepare():
     wall_assets(), sky_assets(), gallery_assets(), violin_assets(), shaft_assets(), word_assets()
-    word_layout(4.2, 0.06, 5)
+    word_layout(4.2, 0.06, 5, 1.4)
 
 
 # ------------------------------------------------------------------- sound --
@@ -936,7 +939,7 @@ MELODY = ((0.0, 69, 0.5), (0.5, 72, 0.25), (0.75, 74, 0.75), (1.5, 77, 0.25), (1
           (5.25, 79, 0.75), (6.0, 76, 0.5), (6.5, 74, 0.5))
 
 
-def compose(dur=None):
+def compose():
     mx = Mix(F.DURATION)
     rng = np.random.default_rng(3)
     A = wall_assets()
@@ -1026,6 +1029,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("--logo", help="an image whose shape replaces the word crack in the last scenes")
     args, rest = ap.parse_known_args(argv)
+    if args.logo and not os.path.isfile(args.logo):
+        ap.error("--logo: no such file: %s" % args.logo)
     LOGO["path"] = args.logo
     F.main(rest, default_out=os.path.join(HERE, "out", "crack.mp4"),
            description="Render the film drawn with crack Inc.'s own words. Also takes --logo IMAGE.")
