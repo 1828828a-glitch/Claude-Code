@@ -97,11 +97,14 @@ def _read_self():
 
 
 LINES, LINE_CLS = _read_self()
+ASCII = "".join(chr(c) for c in range(32, 127))
+CHARSET, CHAR_ID = ASCII, {c: i for i, c in enumerate(ASCII)}
 
 
 def _codes(text):
-    c = np.frombuffer(text.encode("ascii", "replace"), np.uint8).astype(np.int32) - 32
-    return np.where((c < 0) | (c > 94), 31, c)
+    """Glyph ids for a string. Id 0 is the space, which is never drawn."""
+    unknown = CHAR_ID.get("?", 0)
+    return np.fromiter((CHAR_ID.get(c, unknown) for c in text), np.int32, len(text))
 
 
 def _flatten(sep="   "):
@@ -112,11 +115,6 @@ def _flatten(sep="   "):
         cls.append(np.concatenate([c, np.zeros(len(sep), np.int8)]))
         pos += len(ln) + len(sep)
     return _codes("".join(parts)), np.concatenate(cls), np.array(starts)
-
-
-FLAT, FLAT_CLS, LINE_START = _flatten()
-CODE_ROWS = np.array([i for i, ln in enumerate(LINES) if len(ln.strip()) > 3])
-INK = np.nonzero(FLAT > 0)[0]
 
 
 def text_block(nrow, ncol, line0=0):
@@ -142,25 +140,47 @@ FONT_FILES = (
 FONT_SIZES = (4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 23, 26, 30, 34, 39, 45, 52, 60, 70)
 
 
-def _build_atlas():
-    path = next((p for p in FONT_FILES if os.path.exists(p)), None)
+def _build_atlas(charset, font_files, ref):
+    path = next((p for p in font_files if os.path.exists(p)), None)
     atlas, heights = [], []
     for fs in FONT_SIZES:
         font = ImageFont.truetype(path, fs) if path else ImageFont.load_default()
         asc, desc = font.getmetrics()
-        h, w = max(3, asc + desc), max(2, int(round(font.getlength("M"))))
-        cells = np.zeros((95, h, w), np.float32)
-        for i in range(1, 95):
+        h, w = max(3, asc + desc), max(2, int(round(font.getlength(ref))))
+        cells = np.zeros((len(charset), h, w), np.float32)
+        for i, c in enumerate(charset[1:], 1):
             im = Image.new("L", (w, h), 0)
-            ImageDraw.Draw(im).text((0, 0), chr(32 + i), fill=255, font=font)
+            ImageDraw.Draw(im).text((0, 0), c, fill=255, font=font)
             cells[i] = np.asarray(im, np.float32) / 255.0
         atlas.append(np.power(cells, 0.8))
         heights.append(h)
     return atlas, np.array(heights, np.float32), atlas[-1].shape[2] / atlas[-1].shape[1]
 
 
-ATLAS, CELL_H, ASPECT = _build_atlas()
-CELL_MID = (CELL_H[:-1] + CELL_H[1:]) / 2
+def use_material(lines, cls, charset=None, font_files=FONT_FILES, ref="M", extra=""):
+    """Swap the raw material: the lines every shape is cut from, and the font that draws them.
+
+    film.py calls this once with its own source. Another script can call it
+    again with any text; ref is the character whose width sets the cell.
+    """
+    global LINES, LINE_CLS, CHARSET, CHAR_ID, FLAT, FLAT_CLS, LINE_START, CODE_ROWS, INK
+    global ATLAS, CELL_H, CELL_MID, ASPECT
+    LINES = list(lines)
+    LINE_CLS = [np.asarray(c, np.int8) for c in cls]
+    if charset is None:
+        charset = "".join(sorted(set("".join(LINES) + extra) - {" "}))
+    charset = " " + charset.replace(" ", "")
+    CHARSET, CHAR_ID = charset, {c: i for i, c in enumerate(charset)}
+    FLAT, FLAT_CLS, LINE_START = _flatten()
+    CODE_ROWS = np.array([i for i, ln in enumerate(LINES) if len(ln.strip()) > 3])
+    INK = np.nonzero(FLAT > 0)[0]
+    ATLAS, CELL_H, ASPECT = _build_atlas(CHARSET, font_files, ref)
+    CELL_MID = (CELL_H[:-1] + CELL_H[1:]) / 2
+    if "page_layout" in globals():
+        page_layout.cache_clear()
+
+
+use_material(LINES, LINE_CLS, charset=ASCII)
 
 # ------------------------------------------------------------------- maths --
 
@@ -1052,7 +1072,7 @@ def draw_page(cv, origin, yaw, line0, nrows, gh, alpha=1.0, typing=None, peel=0.
         crow = np.nonzero(on)[0]
         if len(crow) and (t * 2.2) % 1 < 0.62:
             cp = np.asarray(origin) + (typed * cw - cw * 0.5) * au - rows[crow[0]] * lh * av
-            cv.glyphs([cp], gh * 1.1, 92, (0.9, 0.95, 1.0), 1.6 * alpha)
+            cv.glyphs([cp], gh * 1.1, CHAR_ID.get("|", 1), (0.9, 0.95, 1.0), 1.6 * alpha)
     P = np.asarray(origin) + (cols * cw)[:, None] * au - (rows * lh)[:, None] * av
     if peel > 0:
         rr = rand01(nrows, line0 + 7)[rows]
@@ -1973,9 +1993,10 @@ def write_wav(path, stereo):
 # -------------------------------------------------------------------- main --
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description="Render the film made of its own source.")
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "its_all_code.mp4"))
+def main(argv=None, default_out=None, description="Render the film made of its own source."):
+    ap = argparse.ArgumentParser(description=description)
+    ap.add_argument("--out", default=default_out or os.path.join(os.path.dirname(os.path.abspath(__file__)), "out",
+                                                                  "its_all_code.mp4"))
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
