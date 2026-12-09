@@ -2,9 +2,9 @@
 
 画家の名前を渡すと、公開ドメインの作品を美術館の公式 API で探して、画像と出典を一緒に保存するプラグイン。
 
-Claude に「ゴッホの絵を保存して」と頼むと、pd-paintings スキルが4つの美術館を探して番号つきの一覧を出す。選んだ作品は画像として保存され、題名、作者、制作年、所蔵先、権利、元のページが credits.txt と credits.csv に残る。
+Claude に「ゴッホの絵を保存して」と頼むと、pd-paintings スキルが最大4つの美術館を探して番号つきの一覧を出す。選んだ作品は画像として保存され、題名、作者、制作年、所蔵先、権利、元のページが credits.txt と credits.csv に残る。
 
-絵画の保存先として Artvee がよく紹介されるが、robots.txt で Anthropic と Claude を名指しで断っている。このプラグインは Artvee を使わず、美術館が公開している API だけを使う。
+公開ドメインの絵画を落とせるサイトとして Artvee がよく紹介されるが、robots.txt で Anthropic と Claude を名指しで断っている。このプラグインは Artvee を使わず、美術館が公開している API だけを使う。
 
 ## 入れ方
 
@@ -28,7 +28,7 @@ Python 3.9 以上で動く。Pillow があれば保存した画像の縮小一�
 
 ワシントン・ナショナル・ギャラリーは、初回に公開データ約175MBを取り込む。取り込むまでは頼まれたときだけ探す。画像は robots.txt の求めに合わせて10秒に1枚ずつ落とす。
 
-Rijksmuseum とシカゴ美術館は入れていない。Rijksmuseum の画像を配る iiif.micr.io は robots.txt で Anthropic のエージェントを断っている。シカゴ美術館の画像サーバーは、名乗りに Claude を含む取得を 403 で返す。
+Rijksmuseum とシカゴ美術館は入れていない。Rijksmuseum の画像を配る iiif.micr.io は robots.txt で Anthropic のエージェントを断っている。シカゴ美術館の画像サーバーは、名乗りに Claude を含む取得に 403 を返す。
 
 ## 中身
 

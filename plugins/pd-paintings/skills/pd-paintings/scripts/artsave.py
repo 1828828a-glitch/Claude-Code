@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import museums  # noqa: E402
 from museums import SIZES, SOURCES, Artwork, SourceError  # noqa: E402
 
-KIND_JA = {"painting": "絵画", "print": "版画", "drawing": "素描", "any": "すべての種類"}
+KIND_JA = {"painting": "絵画", "print": "版画", "drawing": "素描", "any": "作品"}
 MAGIC = [(b"\xff\xd8\xff", "jpg"), (b"\x89PNG", "png"), (b"GIF8", "gif"),
          (b"II*\x00", "tif"), (b"MM\x00*", "tif")]
 
@@ -54,7 +54,7 @@ def parse_pick(spec, last):
             out.append(int(part))
     bad = [n for n in out if not 1 <= n <= last]
     if bad:
-        raise SystemExit(f"番号 {bad} は一覧に無い。1 から {last} までで選ぶ")
+        raise SystemExit(f"番号 {', '.join(map(str, bad))} は一覧に無い。1 から {last} までで選ぶ")
     return list(dict.fromkeys(out))
 
 
@@ -76,11 +76,11 @@ def _shorten(text, width):
 
 def cmd_find(args):
     if not re.search(r"[A-Za-z]", args.artist):
-        raise SystemExit("画家名はローマ字か原語の綴りで渡す。例: 葛飾北斎なら \"Katsushika Hokusai\"")
+        raise SystemExit("画家名はローマ字か原語の綴りで渡す。葛飾北斎なら \"Katsushika Hokusai\" と書く")
     names = [s.strip() for s in args.sources.split(",")] if args.sources else museums.default_sources()
     unknown = [n for n in names if n not in SOURCES]
     if unknown:
-        raise SystemExit(f"知らない所蔵先 {unknown}。使えるのは {', '.join(SOURCES)}")
+        raise SystemExit(f"所蔵先 {', '.join(unknown)} は使えない。使えるのは {', '.join(SOURCES)}")
     out = Path(args.out) if args.out else default_out(args.artist)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -161,7 +161,7 @@ def write_credits(folder: Path, records, artist):
         w.writeheader()
         w.writerows(records)
     lines = [f"{artist} の公開ドメインの作品と出典", "",
-             "どの作品も、所蔵先が公開ドメインか CC0 として公開している画像。",
+             "どの作品も、所蔵先が公開ドメインか CC0 と示して配っている画像。",
              "使うときは題名、作者、所蔵先を添えておくと、あとから出どころを辿れる。", ""]
     for i, r in enumerate(records, 1):
         lines += [f"{i}. {r['file']}",
@@ -172,7 +172,7 @@ def write_credits(folder: Path, records, artist):
                   f"   権利  {r['license']}",
                   f"   元のページ  {r['page_url']}"]
         if r.get("credit"):
-            lines.append(f"   来歴  {r['credit']}")
+            lines.append(f"   収蔵の経緯  {r['credit']}")
         lines.append("")
     (folder / "credits.txt").write_text("\n".join(lines), encoding="utf-8")
 
@@ -245,7 +245,7 @@ def save_items(out: Path, found, picks, size):
             print(f"  {n:>3} 保存  {path.name}  {records[-1]['pixels']}")
     write_credits(out, records, found["artist"])
     sheet = contact_sheet(out, records, out / "sheet.jpg")
-    print(f"\n保存 {saved}枚、飛ばした {skipped}枚。保存先には合わせて {len(records)}枚")
+    print(f"\n保存した {saved}枚、飛ばした {skipped}枚。保存先には合わせて {len(records)}枚")
     print(f"出典 {out / 'credits.txt'}")
     if sheet:
         print(f"一覧の画像 {sheet}")
@@ -289,12 +289,12 @@ def main(argv=None):
         sp.add_argument("--sources", help=f"カンマ区切りで {','.join(SOURCES)} から選ぶ。"
                         "既定は nga 以外の全部。nga は取り込み済みなら既定に入る")
         sp.add_argument("--include-workshop", action="store_true",
-                        help="工房作、追随者、模写なども含める")
+                        help="工房作、追随者の作、模写も含める")
         sp.add_argument("--out", help="保存先。既定は ~/Pictures/pd-paintings/<画家名>")
 
     def save_opts(sp):
         sp.add_argument("--size", choices=SIZES, default="large",
-                        help="web は長辺1000前後、large は2500前後、original は所蔵先の最大。既定は large")
+                        help="web は長辺600から1000、large は2500から4000、original は所蔵先の最大。既定は large")
 
     sp = sub.add_parser("find", help="画家名で探して一覧を出す")
     find_opts(sp)
@@ -302,7 +302,7 @@ def main(argv=None):
 
     sp = sub.add_parser("save", help="一覧から選んで保存する")
     sp.add_argument("--out", required=True, help="find で使った保存先")
-    sp.add_argument("--pick", help="保存する番号。例: 1,3,5-8。省くと全部")
+    sp.add_argument("--pick", help="保存する番号。1,3,5-8 のように書く。省くと全部")
     save_opts(sp)
     sp.set_defaults(func=cmd_save)
 

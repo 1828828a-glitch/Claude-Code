@@ -8,7 +8,7 @@
 - Artvee: robots.txt で Anthropic と Claude を名指しで断っている
 - Rijksmuseum: 画像を配る iiif.micr.io の robots.txt が ClaudeBot、anthropic-ai、Claude-Web を断っている
 - Art Institute of Chicago: 画像サーバーが、名乗りに Claude を含む取得だけを 403 で断る
-名乗りを変えてすり抜けることはしない。断り方が変わったと分かったときに入れ直す。
+名乗りを変えてすり抜けることはしない。断るのをやめたと分かったら入れ直す。
 """
 
 from __future__ import annotations
@@ -234,10 +234,13 @@ def iter_met(artist, kind, budget):
         params["medium"] = MET_MEDIUM[kind]
     d = http_get("https://collectionapi.metmuseum.org/public/collection/v1.1/search", params)
 
+    failed = []
+
     def resolve(oid):
         try:
             o = http_get(f"https://collectionapi.metmuseum.org/public/collection/v1/objects/{oid}", retries=1)
-        except SourceError:
+        except SourceError as e:
+            failed.append(str(e))
             return None
         if not (o.get("isPublicDomain") and (o.get("primaryImage") or o.get("primaryImageSmall"))):
             return None
@@ -250,7 +253,11 @@ def iter_met(artist, kind, budget):
              "original": o.get("primaryImage", "")},
             o.get("creditLine", ""), [creator])
 
-    yield from _resolve_all(resolve, (d.get("objectIDs") or [])[:budget])
+    ids = (d.get("objectIDs") or [])[:budget]
+    yield from _resolve_all(resolve, ids)
+    # 取りこぼしを「公開ドメインの作品が無い」と取り違えないよう、全部落ちたときは理由を返す
+    if ids and len(failed) == len(ids):
+        raise SourceError(f"作品の記録を1件も取れなかった。{failed[-1]}")
 
 
 # ── 2. Cleveland Museum of Art ───────────────────────
@@ -363,7 +370,7 @@ def _nga_fetch(name):
                 f.write(chunk)
     except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, OSError) as e:
         tmp.unlink(missing_ok=True)
-        raise SourceError(f"NGA の公開データを取れない: {type(e).__name__}") from None
+        raise SourceError(f"NGA の公開データを取れなかった。{type(e).__name__}") from None
     tmp.replace(path)
     return path
 

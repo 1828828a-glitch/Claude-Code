@@ -127,6 +127,15 @@ def test_met_keeps_public_domain_works_by_the_artist(fake_http):
                                        "https://images.example/web/1.jpg"]
 
 
+def test_met_reports_when_no_record_could_be_fetched(fake_http):
+    # 取りこぼしを「公開ドメインの作品が無い」の0件と取り違えないように、理由を返す
+    routes, _ = fake_http
+    routes["v1.1/search"] = {"objectIDs": [1, 2]}
+    routes["/objects/"] = museums.SourceError("HTTP 403 https://collectionapi.metmuseum.org/x")
+    results, errors = museums.find("Vincent van Gogh", sources=["met"])
+    assert results["met"] == [] and "403" in errors["met"]
+
+
 def test_cleveland_uses_print_jpeg_not_full_tiff(fake_http):
     routes, _ = fake_http
     images = {"web": {"url": "https://cdn.example/a_web.jpg"},
