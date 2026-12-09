@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# 名乗りは差し替えられないようにしてある。断っている所蔵先を、名乗りを変えて通さないため
+# 名乗りは環境変数で差し替えられないようにしてある。断っている所蔵先を、名乗りを変えてすり抜けないため
 UA = "pd-paintings-skill/0.1 (Claude Code skill; public domain art research)"
 SIZES = ("web", "large", "original")
 CACHE = Path(os.environ.get("PD_PAINTINGS_CACHE", Path.home() / ".cache" / "pd-paintings"))
@@ -223,7 +223,7 @@ def same_generation(query, creator):
     if q and c:
         return q == c
     # 広重や豊国のように二代目からだけ数字が付く名前は、数字の無い方を初代とみなす。
-    # Elder と Younger は所蔵先が両方に付けるので、印の無い側があれば両方を残す
+    # Elder と Younger は父にも子にも付く呼び名なので、印の無い名前はどちらの代か決められない。片方に印が無ければ残す
     if q is None:
         return not (c_numeral and c >= 2)
     return not (c is None and q_numeral and q >= 2)
@@ -283,7 +283,7 @@ def iter_met(artist, kind, budget):
 
     ids = (d.get("objectIDs") or [])[:budget]
     yield from _resolve_all(resolve, ids)
-    # 取りこぼしを「公開ドメインの作品が無い」と取り違えないよう、全部落ちたときは理由を返す
+    # 取りこぼしを、公開ドメインの作品が無いことと取り違えないよう、全部落ちたときは SourceError で理由を伝える
     if ids and len(failed) == len(ids):
         raise SourceError(f"作品の記録を1件も取れなかった。{failed[-1]}")
 

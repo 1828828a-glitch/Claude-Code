@@ -54,7 +54,7 @@ python3 $AS get "Katsushika Hokusai" --kind print --per-source 10 --out <保存�
 | 指定 | 長辺の目安 | 向いている使い方 |
 | --- | --- | --- |
 | web | 600から1000 | 画面で眺める、資料に貼る |
-| large | 2500から4000。メトロポリタンは original と同じ | 壁紙、印刷 |
+| large | 2500から4000。メトロポリタン美術館は original と同じ | 壁紙、印刷 |
 | original | 所蔵先の最大 | 細部の拡大。1枚で数十MBになることがある |
 
 クリーブランド美術館の原寸は数百MBの TIFF なので、original を選んでも印刷用の JPEG で止める。頼んだ大きさが落とせないときは、小さい方を順に試す。
@@ -76,7 +76,7 @@ Rijksmuseum とシカゴ美術館は入れていない。Rijksmuseum の画像�
 
 所蔵先は画家名でゆるく検索するので、別人や弟子の作も返ってくる。スクリプトは作者欄の名前を突き合わせ、Workshop of、Studio of、Follower of、Style of、Circle of、copy after のような但し書きが付いた作品を外す。Rembrandt van Rijn and Studio のような工房との共作も外れる。Attributed to は本人の作として扱う。工房作や共作も欲しいと言われたら --include-workshop を付ける。
 
-親子で同じ名前の画家は、代を付けて渡す。ブリューゲルなら Pieter Bruegel the Elder か Pieter Brueghel the Younger、クラーナハやホルバインも the Elder と the Younger で分かれる。代を付けずに渡すと両方が出るので、一覧の作者欄を見て、頼まれた方だけを選ぶ。広重のように二代目から II が付く名前は、数字を付けなければ初代だけになる。二代目なら Utagawa Hiroshige II と渡す。
+親子や師弟で同じ名前を名乗る画家は、代を付けて渡す。ブリューゲルなら Pieter Bruegel the Elder か Pieter Brueghel the Younger、クラーナハやホルバインも the Elder と the Younger で分かれる。代を付けずに渡すと両方が出る。代を付けても、所蔵先が代を書いていない作品は残るので、どちらの場合も一覧の作者欄と制作年を見て、頼まれた方だけを選ぶ。広重のように二代目から II が付く名前は、数字を付けなければ初代だけになる。二代目なら Utagawa Hiroshige II と渡す。
 
 ## 渡す
 

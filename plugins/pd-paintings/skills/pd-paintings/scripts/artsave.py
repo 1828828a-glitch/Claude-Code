@@ -298,8 +298,8 @@ def main(argv=None):
 
     def save_opts(sp):
         sp.add_argument("--size", choices=SIZES, default="large",
-                        help="web は長辺600から1000、large は2500から4000、original は所蔵先の最大。既定は large。"
-                        "メトロポリタンは large も original と同じ")
+                        help="web は長辺600から1000、large は2500から4000、original は所蔵先の最大。"
+                        "メトロポリタンは large が original と同じになる。既定は large")
 
     sp = sub.add_parser("find", help="画家名で探して一覧を出す")
     find_opts(sp)
