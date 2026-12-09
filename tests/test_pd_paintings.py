@@ -64,6 +64,19 @@ def test_sources_leave_out_museums_that_refuse_claude():
     ("Vilhelm Hammershøi", "Hammershøi, Svend", False),
     ("Hokusai", "Katsushika Hokusai", True),
     ("Katsushika Hokusai", "Katsushika Hokusai 葛飾 北斎", True),
+    # 親子と代替わり
+    ("Pieter Brueghel the Younger", "Pieter Brueghel the Elder", False),
+    ("Pieter Brueghel the Younger", "Pieter Brueghel the Younger", True),
+    ("Pieter Brueghel the Younger", "Pieter Brueghel II", True),
+    ("Pieter Bruegel the Elder", "Pieter Bruegel the Elder", True),
+    ("Lucas Cranach the Elder", "Lucas Cranach the Younger", False),
+    ("Hans Holbein the Younger", "Hans Holbein the Elder", False),
+    ("Hans Holbein", "Hans Holbein the Younger", True),
+    ("Utagawa Hiroshige", "Utagawa Hiroshige II", False),
+    ("Utagawa Hiroshige", "Utagawa Hiroshige", True),
+    ("Utagawa Hiroshige II", "Utagawa Hiroshige II", True),
+    ("Utagawa Hiroshige II", "Utagawa Hiroshige", False),
+    ("Rembrandt van Rijn", "Rembrandt van Rijn and Workshop", False),
 ])
 def test_is_by(query, creator, expected):
     assert museums.is_by(query, creator) is expected
@@ -150,10 +163,13 @@ def test_cleveland_uses_print_jpeg_not_full_tiff(fake_http):
         {"id": 3, "title": "C", "share_license_status": "CC0", "type": "Painting", "images": images,
          "creators": [{"description": "Rembrandt van Rijn (Dutch, 1606–1669)", "qualifier": "follower of"}]},
     ]}
+    # 本人と工房の共作は、ほかの所蔵先の「and Workshop」と同じく既定では外れる
     results, _ = museums.find("Rembrandt van Rijn", sources=["cleveland"])
+    assert results["cleveland"] == []
+    results, _ = museums.find("Rembrandt van Rijn", sources=["cleveland"], include_workshop=True)
     arts = results["cleveland"]
-    assert [a.id for a in arts] == ["1"]
-    assert arts[0].artist == "Rembrandt van Rijn / and Studio"
+    assert [a.id for a in arts] == ["1", "3"]
+    assert arts[0].artist == "Rembrandt van Rijn and Studio"
     assert not any(u.endswith(".tif") for u in arts[0].images.values())
     assert arts[0].images["original"] == "https://cdn.example/a_print.jpg"
 
@@ -307,6 +323,37 @@ def test_find_and_save_write_images_and_credits(fake_http, tmp_path, capsys):
     assert artsave.main(["save", "--out", str(out), "--pick", "1"]) == 0
     assert len(calls) == n_calls
     assert len(json.loads((out / "credits.json").read_text(encoding="utf-8"))) == 1
+
+
+def test_partial_download_is_not_taken_for_a_saved_image(fake_http, tmp_path):
+    routes, _ = fake_http
+    routes["web/1.jpg"] = JPEG
+    art = museums.Artwork("met", "1", "Work 1", "Vincent van Gogh", "1889", "Paintings", "", "CC0 1.0",
+                          {"web": "https://images.example/web/1.jpg"})
+    (tmp_path / "met-1-work-1.part").write_bytes(b"\xff\xd8")
+    path, how = artsave.download(art, "web", tmp_path)
+    assert path.name == "met-1-work-1.jpg" and how.startswith("https://")
+
+
+def test_get_finds_and_saves_in_one_go(fake_http, tmp_path):
+    routes, _ = fake_http
+    routes["v1.1/search"] = {"objectIDs": [1]}
+    routes["/objects/1"] = met_object(1)
+    routes["original/1.jpg"] = JPEG
+    out = tmp_path / "gogh"
+    assert artsave.main(["get", "Vincent van Gogh", "--sources", "met", "--out", str(out)]) == 0
+    assert (out / "met-1-work-1.jpg").exists() and (out / "credits.txt").exists()
+
+
+def test_contact_sheet_handles_dashes_and_broken_images(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    Image.new("RGB", (40, 30), (200, 100, 50)).save(tmp_path / "a.jpg")
+    (tmp_path / "b.jpg").write_bytes(JPEG)
+    records = [{"file": "a.jpg", "source": "met", "date": "1900–1906"},
+               {"file": "b.jpg", "source": "smk", "date": "c. 1890 — 葛飾"}]
+    path = artsave.contact_sheet(tmp_path, records, tmp_path / "sheet.jpg")
+    with Image.open(path) as im:
+        assert im.size == (5 * 240, 240 + 22)
 
 
 def test_save_without_find_explains(tmp_path):

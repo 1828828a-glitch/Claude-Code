@@ -29,10 +29,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-UA = os.environ.get(
-    "PD_PAINTINGS_USER_AGENT",
-    "pd-paintings-skill/0.1 (Claude Code skill; public domain art research)",
-)
+# 名乗りは差し替えられないようにしてある。断っている所蔵先を、名乗りを変えて通さないため
+UA = "pd-paintings-skill/0.1 (Claude Code skill; public domain art research)"
 SIZES = ("web", "large", "original")
 CACHE = Path(os.environ.get("PD_PAINTINGS_CACHE", Path.home() / ".cache" / "pd-paintings"))
 # robots.txt に Crawl-delay がある画像サーバー。1枚ごとにこの秒数を空ける
@@ -184,7 +182,12 @@ FOLD = str.maketrans({"ø": "o", "Ø": "o", "æ": "ae", "Æ": "ae", "ß": "ss", 
                       "đ": "d", "Đ": "d", "œ": "oe", "Œ": "oe"})
 # 名前の照合では数えない語。前置詞や、父子を分ける呼び名
 NOISE = {"the", "elder", "younger", "de", "van", "von", "der", "den", "del", "della", "di", "da",
-         "du", "la", "le", "les", "y", "and", "et", "i", "ii", "iii", "jr", "sr", "called", "il"}
+         "du", "la", "le", "les", "y", "and", "et", "i", "ii", "iii", "iv", "jr", "sr", "senior",
+         "junior", "called", "il"}
+# 親子や代替わりで同じ名前を名乗る画家を分ける語。父を1代目、子を2代目と数える
+ELDER = {"elder", "sr", "senior"}
+YOUNGER = {"younger", "jr", "junior"}
+NUMERAL = {"i": 1, "ii": 2, "iii": 3, "iv": 4}
 # 本人の作でないことを示す但し書き。英語、デンマーク語、オランダ語
 NOT_BY = {"workshop", "studio", "follower", "followers", "circle", "school", "style", "manner",
           "after", "copy", "copyist", "imitator", "pupil", "vaerksted", "skole", "efter",
@@ -202,6 +205,30 @@ def _strip_life(text):
     return re.sub(r"\([^)]*\d[^)]*\)", " ", str(text))
 
 
+def _generation(toks):
+    """(何代目か, ローマ数字で書いてあったか)。代の印が無ければ (None, False)"""
+    nums = [NUMERAL[t] for t in toks if t in NUMERAL]
+    if nums:
+        return max(nums), True
+    if set(toks) & YOUNGER:
+        return 2, False
+    if set(toks) & ELDER:
+        return 1, False
+    return None, False
+
+
+def same_generation(query, creator):
+    q, q_numeral = _generation(tokens(query))
+    c, c_numeral = _generation(tokens(_strip_life(creator)))
+    if q and c:
+        return q == c
+    # 広重や豊国のように二代目からだけ数字が付く名前は、数字の無い方を初代とみなす。
+    # Elder と Younger は所蔵先が両方に付けるので、印の無い側があれば両方を残す
+    if q is None:
+        return not (c_numeral and c >= 2)
+    return not (c is None and q_numeral and q >= 2)
+
+
 def name_matches(query, creator):
     """creator の欄が query の画家本人を指しているか。但し書きは見ない"""
     q = [t for t in tokens(query) if t not in NOISE] or tokens(query)
@@ -210,7 +237,8 @@ def name_matches(query, creator):
     if not q or not c:
         return False
     # 名前の語が全部そろっているか、所蔵先の表記の方が短くて全部が問い合わせに入っている
-    return set(q) <= set(c_all) or set(c) <= set(q)
+    same_name = set(q) <= set(c_all) or set(c) <= set(q)
+    return same_name and same_generation(query, creator)
 
 
 def is_by(query, creator):
@@ -280,8 +308,14 @@ def iter_cleveland(artist, kind, budget):
         big = (imgs.get("print") or {}).get("url", "") or web
         if not web and not big:
             return None
-        creators = [f"{c.get('qualifier') or ''} {c.get('description') or ''}".strip()
-                    for c in r.get("creators") or []]
+        creators = []
+        for c in r.get("creators") or []:
+            text = f"{c.get('qualifier') or ''} {c.get('description') or ''}".strip()
+            # 「and Studio」は前の画家との共作。ほかの所蔵先と同じく1つの作者欄にまとめて照合する
+            if creators and (c.get("qualifier") or "").lower().startswith("and"):
+                creators[-1] += f" {text}"
+            else:
+                creators.append(text)
         shown = " / ".join(_strip_life(c).strip() for c in creators) or ""
         return Artwork(
             "cleveland", str(r.get("id")), r.get("title", ""), re.sub(r"\s+", " ", shown),
@@ -339,7 +373,8 @@ def iter_smk(artist, kind, budget):
 NGA_DATA = "https://raw.githubusercontent.com/NationalGalleryOfArt/opendata/main/data"
 NGA_FILES = {"objects": "objects.csv", "images": "published_images.csv"}
 # match-cut が先に取り込んでいれば、画像の一覧はそれを使う
-NGA_SHARED = {"images": Path.home() / ".cache" / "match-cut" / "nga_published_images.csv"}
+NGA_SHARED = {"images": Path(os.environ.get("MATCHCUT_CACHE", Path.home() / ".cache" / "match-cut"))
+              / "nga_published_images.csv"}
 
 
 def _nga_path(name, fresh=30 * 86400):

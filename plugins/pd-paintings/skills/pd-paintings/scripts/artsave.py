@@ -120,13 +120,17 @@ def cmd_find(args):
 
 def download(art: Artwork, size, folder: Path):
     base = f"{art.source}-{slug(art.id, 30)}-{slug(art.title)}"
-    for old in folder.glob(base + ".*"):
-        return old, "既にある"
+    for ext in {e for _, e in MAGIC} | {"webp"}:
+        old = folder / f"{base}.{ext}"
+        if old.exists():
+            return old, "既にある"
     last = "画像の URL が無い"
     for url in art.image_urls(size):
         lock = museums.polite_wait(url)
         try:
-            data, _ = museums.http_get(url, headers={"Accept": "image/*"}, timeout=120, retries=1, raw=True)
+            # 間隔を決められたホストでは、http_get の短い再試行で間隔を縮めないよう再試行しない
+            retries = 0 if lock else 1
+            data, _ = museums.http_get(url, headers={"Accept": "image/*"}, timeout=120, retries=retries, raw=True)
         except SourceError as e:
             last = str(e)
             continue
@@ -294,7 +298,8 @@ def main(argv=None):
 
     def save_opts(sp):
         sp.add_argument("--size", choices=SIZES, default="large",
-                        help="web は長辺600から1000、large は2500から4000、original は所蔵先の最大。既定は large")
+                        help="web は長辺600から1000、large は2500から4000、original は所蔵先の最大。既定は large。"
+                        "メトロポリタンは large も original と同じ")
 
     sp = sub.add_parser("find", help="画家名で探して一覧を出す")
     find_opts(sp)
