@@ -1,8 +1,8 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "match-cut",
-  "version": "0.1.0",
-  "description": "公開ドメインの画像だけで、同じ形が同じ位置に重なり続けるマッチカット動画を作るスキル。図書館や美術館など10の所蔵先から画像を探し、形を見つけて揃え、mp4 に書き出す。",
+  "version": "0.1.1",
+  "description": "公開ドメインの画像だけで、同じ形が同じ位置に重なり続けるマッチカット動画を作るスキル。図書館や美術館など9つの所蔵先から画像を探し、形を見つけて揃え、mp4 に書き出す。",
   "author": {
     "name": "1828828a-glitch"
   },

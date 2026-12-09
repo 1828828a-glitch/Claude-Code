@@ -35,8 +35,10 @@ def test_plugin_manifest_and_skill_link():
     assert link.is_symlink() and link.resolve() == SKILL.resolve()
 
 
-def test_ten_sources_are_registered():
-    assert len(sources.SOURCES) == 10
+def test_nine_sources_are_registered():
+    # Rijksmuseum は画像サーバーの robots.txt が Anthropic のエージェントを断っているので入れない
+    assert len(sources.SOURCES) == 9
+    assert "rijksmuseum" not in sources.SOURCES
     assert all(callable(fn) for _, fn in sources.SOURCES.values())
 
 

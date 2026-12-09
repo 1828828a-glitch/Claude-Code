@@ -18,6 +18,12 @@
       "name": "match-cut",
       "source": "./plugins/match-cut",
       "description": "公開ドメインの画像だけで、同じ形が同じ位置に重なり続けるマッチカット動画を作るスキル",
+      "version": "0.1.1"
+    },
+    {
+      "name": "pd-paintings",
+      "source": "./plugins/pd-paintings",
+      "description": "画家の名前から、公開ドメインの絵画や版画を美術館の公式 API で探し、出典つきで保存するスキル",
       "version": "0.1.0"
     }
   ]

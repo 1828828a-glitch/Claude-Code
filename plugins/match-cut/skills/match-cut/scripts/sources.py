@@ -1,8 +1,11 @@
-"""公開ドメインの画像を10のライブラリから探す。
+"""公開ドメインの画像を9つのライブラリから探す。
 
 どのソースも search(query, limit) で Candidate の並びを返す。
 公開ドメインかどうかはソースごとに確かめ、確かめられないものは返さない。
 鍵が要るソースは環境変数から読む。無ければ SourceError で飛ばす。
+
+Rijksmuseum は入れていない。画像を配る iiif.micr.io の robots.txt が
+ClaudeBot、anthropic-ai、Claude-Web を断っている。
 """
 
 from __future__ import annotations
@@ -27,7 +30,6 @@ UA = os.environ.get(
     "match-cut-skill/0.1 (Claude Code skill; public domain image research)",
 )
 CACHE = Path(os.environ.get("MATCHCUT_CACHE", Path.home() / ".cache" / "match-cut"))
-LD = {"Accept": "application/ld+json"}
 
 
 @dataclass
@@ -234,46 +236,7 @@ def smithsonian(query, limit):
     return out
 
 
-# ── 6. Rijksmuseum ───────────────────────────────────
-
-def _rijks_name(obj):
-    names = [n for n in obj.get("identified_by", []) if n.get("type") == "Name" and n.get("content")]
-    english = [n for n in names if "300388277" in json.dumps(n.get("language", []))]
-    return (english or names or [{}])[0].get("content", "")
-
-
-def _rijks_number(obj):
-    for n in obj.get("identified_by", []):
-        if n.get("type") == "Identifier" and "object number" in json.dumps(n.get("classified_as", [])):
-            return n.get("content", "")
-    return ""
-
-
-def rijksmuseum(query, limit):
-    d = http_get("https://data.rijksmuseum.nl/search/collection",
-                 {"description": query, "imageAvailable": "true"}, headers=LD)
-    ids = [x["id"] for x in d.get("orderedItems", [])][: limit * 2]
-
-    def resolve(oid):
-        try:
-            obj = http_get(oid, headers=LD, retries=1)
-            vis = http_get(_first(obj.get("shows"), {})["id"], headers=LD, retries=1)
-            if not re.search(r"publicdomain|Public Domain", json.dumps(vis.get("subject_to") or [])):
-                return None
-            dobj = http_get(_first(vis.get("digitally_shown_by"), {})["id"], headers=LD, retries=1)
-            url = _first(dobj.get("access_point"), {})["id"]
-        except (SourceError, KeyError, TypeError):
-            return None
-        number = _rijks_number(obj)
-        page = f"https://www.rijksmuseum.nl/en/collection/{number}" if number else oid
-        return Candidate("rijksmuseum", oid.rsplit("/", 1)[-1], _rijks_name(obj), page,
-                         url.replace("/full/max/", "/full/1600,/"), "Public Domain Mark 1.0")
-
-    with ThreadPoolExecutor(4) as pool:
-        return [c for c in pool.map(resolve, ids) if c][:limit]
-
-
-# ── 7. The Met ───────────────────────────────────────
+# ── 6. The Met ───────────────────────────────────────
 
 def met(query, limit):
     d = http_get("https://collectionapi.metmuseum.org/public/collection/v1.1/search",
@@ -293,7 +256,7 @@ def met(query, limit):
         return [c for c in pool.map(resolve, (d.get("objectIDs") or [])[: limit * 3]) if c][:limit]
 
 
-# ── 8. New York Public Library ───────────────────────
+# ── 7. New York Public Library ───────────────────────
 
 def nypl(query, limit):
     token = os.environ.get("NYPL_API_TOKEN")
@@ -317,7 +280,7 @@ def nypl(query, limit):
     return out
 
 
-# ── 9. NASA Image and Video Library ──────────────────
+# ── 8. NASA Image and Video Library ──────────────────
 
 def nasa(query, limit):
     d = http_get("https://images-api.nasa.gov/search",
@@ -349,7 +312,7 @@ def nasa(query, limit):
         return [c for c in pool.map(resolve, items[: limit * 2]) if c][:limit]
 
 
-# ── 10. National Gallery of Art ──────────────────────
+# ── 9. National Gallery of Art ───────────────────────
 
 NGA_CSV = "https://raw.githubusercontent.com/NationalGalleryOfArt/opendata/main/data/published_images.csv"
 
@@ -401,7 +364,6 @@ SOURCES = {
     "archive": ("Internet Archive", archive),
     "loc": ("Library of Congress", loc),
     "smithsonian": ("Smithsonian Open Access", smithsonian),
-    "rijksmuseum": ("Rijksmuseum", rijksmuseum),
     "met": ("The Metropolitan Museum of Art", met),
     "nypl": ("New York Public Library", nypl),
     "nasa": ("NASA Image and Video Library", nasa),

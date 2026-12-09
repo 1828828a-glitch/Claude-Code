@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """公開ドメインの画像だけで、マッチカット動画を作る。
 
-  search  10の所蔵先から画像を探して落とす    → raw/ と manifest.json
+  search  9つの所蔵先から画像を探して落とす    → raw/ と manifest.json
   detect  形を見つけて位置を記録し、一覧を作る  → anchors.json と sheet-*.jpg
   pick    使う画像を選び直し、位置を手で直す   → anchors.json
   render  位置を揃えて動画にする              → matchcut.mp4、preview.jpg、credits.txt
