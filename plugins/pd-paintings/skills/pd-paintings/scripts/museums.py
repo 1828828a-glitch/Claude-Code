@@ -191,7 +191,8 @@ NUMERAL = {"i": 1, "ii": 2, "iii": 3, "iv": 4}
 # 本人の作でないことを示す但し書き。英語、デンマーク語、オランダ語
 NOT_BY = {"workshop", "studio", "follower", "followers", "circle", "school", "style", "manner",
           "after", "copy", "copyist", "imitator", "pupil", "vaerksted", "skole", "efter",
-          "werkplaats", "atelier", "navolger", "kopie", "naar", "kring", "stijl"}
+          "werkplaats", "atelier", "navolger", "kopie", "naar", "kring", "stijl",
+          "assistant", "assistants"}
 
 
 def tokens(text):
@@ -219,7 +220,8 @@ def _generation(toks):
 
 def same_generation(query, creator):
     q, q_numeral = _generation(tokens(query))
-    c, c_numeral = _generation(tokens(_strip_life(creator)))
+    # 括弧の中は「Utagawa Kunisada (Toyokuni III)」のような別名なので、代の判定には使わない
+    c, c_numeral = _generation(tokens(re.sub(r"\([^)]*\)", " ", str(creator))))
     if q and c:
         return q == c
     # 広重や豊国のように二代目からだけ数字が付く名前は、数字の無い方を初代とみなす。

@@ -112,6 +112,8 @@ def cmd_find(args):
     print(f"\n一覧 {out / 'found.json'}")
     if not items:
         print("見つからなかった。綴りを変えるか、--kind any で版画や素描も含めて探す")
+        if not args.include_workshop:
+            print("工房作や共作として外れた作品なら、--include-workshop を付けると出てくる")
         return 1
     return 0
 

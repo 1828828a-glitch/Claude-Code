@@ -77,6 +77,9 @@ def test_sources_leave_out_museums_that_refuse_claude():
     ("Utagawa Hiroshige II", "Utagawa Hiroshige II", True),
     ("Utagawa Hiroshige II", "Utagawa Hiroshige", False),
     ("Rembrandt van Rijn", "Rembrandt van Rijn and Workshop", False),
+    ("Rembrandt van Rijn", "Rembrandt van Rijn and Assistants", False),
+    ("Utagawa Kunisada", "Utagawa Kunisada (Toyokuni III)", True),
+    ("Utagawa Kunisada", "Utagawa Kunisada II", False),
 ])
 def test_is_by(query, creator, expected):
     assert museums.is_by(query, creator) is expected

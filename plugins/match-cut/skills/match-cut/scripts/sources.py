@@ -25,10 +25,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-UA = os.environ.get(
-    "MATCHCUT_USER_AGENT",
-    "match-cut-skill/0.1 (Claude Code skill; public domain image research)",
-)
+# 名乗りは環境変数で差し替えられないようにしてある。断っている所蔵先を、名乗りを変えてすり抜けないため
+UA = "match-cut-skill/0.1 (Claude Code skill; public domain image research)"
 CACHE = Path(os.environ.get("MATCHCUT_CACHE", Path.home() / ".cache" / "match-cut"))
 
 
