@@ -1,0 +1,10 @@
+{
+  "headings": ["Why", "What changed", "Scope", "Tradeoffs", "Blast Radius", "Verification"],
+  "headingLevel": 2,
+  "maxLines": 40,
+  "countBlankLines": false,
+  "requireSectionContent": true,
+  "warnIfNoEvidenceInVerification": true,
+  "skipLabels": ["skip-pr-body-check"],
+  "skipAuthors": ["dependabot[bot]", "renovate[bot]"]
+}
