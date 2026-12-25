@@ -1,0 +1,22 @@
+# Poly Haven の全天球写真。 名前 解像度
+abandoned_tiled_room 4k
+bank_vault 8k
+birbeck_street_underpass 4k
+burnt_warehouse 8k
+castle_zavelstein_cellar 4k
+cinema_hall 4k
+cobblestone_street_night 4k
+concrete_tunnel 4k
+concrete_tunnel_02 4k
+creepy_bathroom 8k
+debris_basement_corridor 4k
+hospital_room 4k
+metro_vijzelgracht 4k
+mosaic_tunnel 4k
+parking_garage 4k
+roofless_ruins 4k
+sepulchral_chapel_rotunda 4k
+skylit_garage 4k
+small_cathedral 4k
+subway_entrance 4k
+urban_alley_01 4k

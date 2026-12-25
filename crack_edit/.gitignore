@@ -1,0 +1,36 @@
+# 取り直せる素材、描いたコマ、書き出し、曲は入れない
+/raw/
+/cache/
+/vid/
+/hdri/
+/tex/
+/fonts/
+/models/
+/scans/
+/audio/
+/cg/
+/out/
+/deliver/
+/sheets/
+/tmp/
+# 音と動画。大文字の拡張子も外す
+*.[mM][pP]3
+*.[wW][aA][vV]
+*.[mM]4[aA]
+*.[aA][aA][cC]
+*.[fF][lL][aA][cC]
+*.[aA][iI][fF][fF]
+*.[aA][iI][fF]
+*.[oO][gG][gG]
+*.[oO][pP][uU][sS]
+*.[wW][mM][aA]
+*.[mM][pP]4
+*.[mM]4[vV]
+*.[mM][oO][vV]
+*.[wW][eE][bB][mM]
+*.[mM][kK][vV]
+*.[aA][vV][iI]
+*.[mM][pP][gG]
+*.[mM][pP][eE][gG]
+/film/circ_auto.json
+*.part
