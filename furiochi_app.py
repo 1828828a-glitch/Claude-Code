@@ -646,6 +646,13 @@ def render_self_eval_phase(problem: Problem) -> None:
 
 def render_result_phase(problem: Problem) -> None:
     attempt: Attempt = st.session_state.current
+    if st.session_state.saved:
+        # マイノートで直したり削除したりした結果に合わせる
+        latest = store.get(attempt.id)
+        if latest is None:
+            st.session_state.saved = False
+        else:
+            attempt = st.session_state.current = latest
     draft = st.session_state.draft
     rnd = st.session_state.round
     ev = attempt.evaluation
@@ -710,9 +717,12 @@ def render_result_phase(problem: Problem) -> None:
                     st.markdown(f"{axis.name}：AI {a_score}　自分 {m_score}{gap}")
 
     with st.container(border=True):
-        # 新しい回答は未選択から始まる。選んだ値はウィジェットの状態として同じ回のあいだ残る
+        # 新しい回答は未選択から始まる。別の画面へ行くとウィジェットの状態は消えるので、記録した値から戻す
+        sat_key = f"sat_{rnd}"
+        if sat_key not in st.session_state:
+            st.session_state[sat_key] = attempt.satisfaction
         sat = st.radio(
-            "自分の出来への満足度（任意）", list(SATISFACTION), key=f"sat_{rnd}", horizontal=True,
+            "自分の出来への満足度（任意）", list(SATISFACTION), key=sat_key, horizontal=True,
             index=None, format_func=SATISFACTION.get,
         )
         st.caption("点数とは別に、自分がどれくらい気に入ったかを残しておくと、あとで見返すときの手がかりになります。")

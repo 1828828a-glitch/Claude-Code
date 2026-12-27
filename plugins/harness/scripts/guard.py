@@ -52,8 +52,25 @@ SECRET_VAR_REF = re.compile(r"(?i)\$\{?[A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD|PASS
 CWD = os.getcwd()
 
 
-WRAPPERS = {"nohup", "time", "command", "exec", "nice", "timeout", "stdbuf", "xargs"}
+# 別のコマンドを包んで動かすものと、次の引数を値として取るオプション
+WRAPPERS = {
+    "nohup": set(),
+    "time": {"-f", "--format", "-o", "--output"},
+    "command": set(),
+    "exec": {"-a"},
+    "nice": {"-n", "--adjustment"},
+    "timeout": {"-s", "--signal", "-k", "--kill-after"},
+    "stdbuf": {"-i", "--input", "-o", "--output", "-e", "--error"},
+    "xargs": {"-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-L", "-n", "--max-args",
+              "-P", "--max-procs", "-s", "--max-chars"},
+}
+ENV_OPTS_WITH_VALUE = {"-u", "--unset", "-C", "--chdir"}
+# 後ろに本体のコマンドが続くシェルの予約語
+RESERVED_WORDS = {"if", "then", "elif", "else", "while", "until", "do", "!"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+PUNCTUATION = ";&|()<>"
+OPERATOR = re.compile(r"&>>|<<<|&>|>>|>&|>\||<<|<&|<>|\|\||\|&|&&|;;|[;&|()<>]")
+HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([\w.-]+))")
 
 
 def _abs(path: str) -> str:
@@ -84,15 +101,74 @@ def _stronger(a: tuple[str, str] | None, b: tuple[str, str] | None) -> tuple[str
     return a if a[0] == DENY or b[0] != DENY else b
 
 
+def _separate(command: str) -> tuple[str, list[str]]:
+    """コメントと行の継続を取り除き、ヒアドキュメントの中身を別に取り出す
+
+    コメントや本文の中の it's のような引用符が、後ろのコマンドの分解を狂わせないようにする。
+    """
+    out: list[str] = []
+    bodies: list[str] = []
+    pending: list[tuple[str, bool]] = []
+    quote = ""
+    i = 0
+    while i < len(command):
+        c = command[i]
+        if c == "\\" and quote != "'" and i + 1 < len(command):
+            out.append("" if command[i + 1] == "\n" else command[i:i + 2])
+            i += 2
+            continue
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c == "#" and (i == 0 or command[i - 1] in " \t\n;&|()"):
+            while i < len(command) and command[i] != "\n":
+                i += 1
+            continue
+        elif command.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+            continue
+        elif c == "<" and (m := HEREDOC.match(command, i)):
+            pending.append((m[2] or m[3] or m[4], bool(m[1])))
+            out.append(m[0])
+            i = m.end()
+            continue
+        elif c == "\n" and pending:
+            i += 1
+            for delimiter, strip_tabs in pending:
+                body: list[str] = []
+                while i < len(command):
+                    end = command.find("\n", i)
+                    end = len(command) if end < 0 else end
+                    line = command[i:end]
+                    i = end + 1
+                    if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+                        break
+                    body.append(line)
+                bodies.append("\n".join(body))
+            pending = []
+            out.append("\n")
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out), bodies
+
+
 def _tokenize(command: str) -> list[str] | None:
     text = command.replace("\n", " ; ").replace("`", " ; ")
-    lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=PUNCTUATION)
     lexer.whitespace_split = True
     lexer.commenters = ""
     try:
-        return list(lexer)
+        raw = list(lexer)
     except ValueError:
         return None
+    tokens: list[str] = []
+    for tok in raw:
+        # 「);」のように続けて書いた記号は1つの塊で届くので、演算子ごとに切り分ける
+        tokens.extend(OPERATOR.findall(tok) if tok and all(ch in PUNCTUATION for ch in tok) else [tok])
+    return tokens
 
 
 def _split_pipelines(tokens: list[str]) -> list[list[list[str]]]:
@@ -108,8 +184,14 @@ def _split_pipelines(tokens: list[str]) -> list[list[list[str]]]:
     return [[cmd for cmd in pl if cmd] for pl in pipelines if any(pl)]
 
 
+def _skip_options(argv: list[str], i: int, opts_with_value: set[str]) -> int:
+    while i < len(argv) and argv[i].startswith("-"):
+        i += 2 if argv[i] in opts_with_value else 1
+    return i
+
+
 def _strip_prefixes(argv: list[str]) -> tuple[list[str], tuple[str, str] | None]:
-    """先頭の VAR=値、sudo、env、nohup などをはがして本体のコマンドを取り出す"""
+    """先頭の VAR=値、do や then、sudo、env、nohup などをはがして本体のコマンドを取り出す"""
     found: tuple[str, str] | None = None
     i = 0
     while i < len(argv):
@@ -117,19 +199,15 @@ def _strip_prefixes(argv: list[str]) -> tuple[list[str], tuple[str, str] | None]
         name = os.path.basename(word)
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", word):
             i += 1
+        elif word in RESERVED_WORDS:
+            i += 1
         elif name in ("sudo", "doas"):
             found = _stronger(found, (ASK, "sudo で管理者権限を使おうとしています"))
-            i += 1
-            while i < len(argv) and argv[i].startswith("-"):
-                i += 2 if argv[i] in ("-u", "-g", "-C") else 1
+            i = _skip_options(argv, i + 1, {"-u", "-g", "-C"})
         elif name == "env" and i + 1 < len(argv):
-            i += 1
-            while i < len(argv) and argv[i].startswith("-"):
-                i += 1
+            i = _skip_options(argv, i + 1, ENV_OPTS_WITH_VALUE)
         elif name in WRAPPERS:
-            i += 1
-            while i < len(argv) and argv[i].startswith("-"):
-                i += 1
+            i = _skip_options(argv, i + 1, WRAPPERS[name])
             if name == "timeout" and i < len(argv):
                 i += 1
         else:
@@ -339,6 +417,21 @@ WGET_OPTS_WITH_VALUE = {"-O", "--output-document", "-o", "--output-file", "-a", 
                         "--load-cookies", "--save-cookies", "-Q", "--quota"}
 
 
+def _split_short_cluster(args: list[str], opts_with_value: set[str]) -> list[str]:
+    """curl -sX DELETE のようなまとめ書きを -s -X DELETE に開く。値を取る文字より後ろはその値"""
+    out: list[str] = []
+    for a in args:
+        if len(a) < 3 or a[0] != "-" or a[1] == "-":
+            out.append(a)
+            continue
+        for j, ch in enumerate(a[1:], 1):
+            out.append("-" + ch)
+            if "-" + ch in opts_with_value:
+                out.extend([a[j + 1:]] if a[j + 1:] else [])
+                break
+    return out
+
+
 def _non_local_url(args: list[str], opts_with_value: set[str]) -> bool:
     """curl・wget の送り先を拾う。http:// を省いた example.com/form も URL として見る"""
     targets = []
@@ -365,6 +458,8 @@ def _non_local_url(args: list[str], opts_with_value: set[str]) -> bool:
 
 
 def _check_send(name: str, args: list[str]) -> tuple[str, str] | None:
+    if name == "curl":
+        args = _split_short_cluster(args, CURL_OPTS_WITH_VALUE)
     if not _non_local_url(args, CURL_OPTS_WITH_VALUE if name == "curl" else WGET_OPTS_WITH_VALUE):
         return None
     sending = False
@@ -372,8 +467,7 @@ def _check_send(name: str, args: list[str]) -> tuple[str, str] | None:
         method = (_option_value(args, ("-X", "--request")) or "").upper()
         get_mode = "-G" in args or "--get" in args
         long_data = any(a.startswith(("--data", "--json", "--form", "--upload-file")) for a in args)
-        short_data = any(a.startswith("-") and not a.startswith("--") and any(ch in a[1:] for ch in "dFT")
-                         and "X" not in a[1:2] for a in args)
+        short_data = any(a in ("-d", "-F", "-T") for a in args)
         sending = method in WRITE_METHODS or ((long_data or short_data) and not get_mode and method != "GET")
     elif name == "wget":
         method = (_option_value(args, ("--method",)) or "").upper()
@@ -550,10 +644,12 @@ def check_simple_command(argv: list[str], depth: int = 0) -> tuple[str, str] | N
     inner = _unwrap_runner(name, args)
     if inner is not None and depth < 3:
         return _stronger(result, check_simple_command(inner, depth + 1))
-    if name in SHELLS and "-c" in args and depth < 3:
-        idx = args.index("-c")
-        if idx + 1 < len(args):
-            result = _stronger(result, check_bash(args[idx + 1], depth + 1))
+    if name in SHELLS and depth < 3:
+        # -lc や -ec のようなまとめ書きも -c として見る
+        idx = next((i for i, a in enumerate(args) if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", a)), len(args))
+        script = next((a for a in args[idx + 1:] if not a.startswith("-")), None)
+        if script is not None:
+            result = _stronger(result, check_bash(script, depth + 1))
     if name == "rm":
         result = _stronger(result, _check_rm(args))
     elif name == "git":
@@ -589,27 +685,51 @@ def check_simple_command(argv: list[str], depth: int = 0) -> tuple[str, str] | N
 
 
 def check_bash(command: str, depth: int = 0) -> tuple[str, str] | None:
-    tokens = _tokenize(command)
-    if tokens is None:
-        # 引用符の閉じ忘れなどで分解できないときは、文字列で最低限だけ見る
-        if re.search(r"(^|[\s/])\.env(\s|$)", command):
-            return ASK, "鍵ファイル .env に触れる可能性があります"
-        if re.search(r"\brm\s+-[a-zA-Z]*[rR]", command):
-            return ASK, "再帰削除が含まれています"
-        return None
+    # 引用符の入れ子をコメントと読み違えても見落とさないよう、元のままと、コメントや本文を分けたあとの両方を調べる
+    result = _check_text(command, depth)
+    text, bodies = _separate(command)
+    if text != command:
+        result = _stronger(result, _check_text(text, depth))
+    if depth < 3:
+        for body in bodies:
+            result = _stronger(result, check_bash(body, depth + 1))
+    return result
 
+
+def _check_text(text: str, depth: int) -> tuple[str, str] | None:
+    tokens = _tokenize(text)
+    return _check_unparsable(text, depth) if tokens is None else _check_tokens(tokens, depth)
+
+
+def _check_unparsable(command: str, depth: int) -> tuple[str, str] | None:
+    """引用符の閉じ忘れなどで分解できないときは、1行ずつ、引用符を外してでも調べる"""
+    result: tuple[str, str] | None = None
+    if re.search(r"(^|[\s/])\.env(\s|$)", command):
+        result = (ASK, "鍵ファイル .env に触れる可能性があります")
+    elif re.search(r"\brm\s+-[a-zA-Z]*[rR]", command):
+        result = (ASK, "再帰削除が含まれています")
+    for line in command.split("\n"):
+        tokens = _tokenize(line)
+        if tokens is None:
+            tokens = _tokenize(re.sub(r"[\"'\\]", " ", line)) or []
+        result = _stronger(result, _check_tokens(tokens, depth))
+    return result
+
+
+def _check_tokens(tokens: list[str], depth: int) -> tuple[str, str] | None:
+    result: tuple[str, str] | None = None
     # < .env は読み取り、> .env と >> .env は、すでにある鍵ファイルへの書き込みとして扱う
     for i, tok in enumerate(tokens[:-1]):
         target = tokens[i + 1]
         if not is_secret_path(target):
             continue
         if tok == "<":
-            return ASK, f"鍵ファイル {os.path.basename(target)} を入力として読みます"
-        if ">" in tok and "<" not in tok and not tok.endswith("&") and os.path.exists(_abs(target)):
-            return ASK, f"鍵ファイル {os.path.basename(target)} に書き込みます。上書きすると今の鍵が消えます"
+            result = _stronger(result, (ASK, f"鍵ファイル {os.path.basename(target)} を入力として読みます"))
+        elif ">" in tok and "<" not in tok and not tok.endswith("&") and os.path.exists(_abs(target)):
+            result = _stronger(result, (
+                ASK, f"鍵ファイル {os.path.basename(target)} に書き込みます。上書きすると今の鍵が消えます"))
 
-    result: tuple[str, str] | None = None
-    for pipeline in _split_pipelines([t for t in tokens if t not in ("<", ">", ">>", "<<", "<<<", ">&", "<&", "&>", "&>>", ">|")]):
+    for pipeline in _split_pipelines([t for t in tokens if t not in ("<", ">", ">>", "<<", "<<<", ">&", "<&", "&>", "&>>", ">|", "<>")]):
         for argv in pipeline:
             result = _stronger(result, check_simple_command(argv, depth))
         names = [os.path.basename(_strip_prefixes(c)[0][0]) for c in pipeline if _strip_prefixes(c)[0]]

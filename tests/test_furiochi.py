@@ -79,8 +79,10 @@ M04_BANK = problems_for_mode("M04")
 M07_BANK = problems_for_mode("M07")
 
 
-def test_m04_bank_ids_and_count():
-    assert [p.id for p in M04_BANK] == [f"D{i:02d}" for i in range(1, 9)]
+def test_m04_bank_ids_are_sequential():
+    # 新問を採用すると増えるので、数は固定せず、最初の8問が残っていて番号が続いていることを見る
+    assert len(M04_BANK) >= 8
+    assert [p.id for p in M04_BANK] == [f"D{i:02d}" for i in range(1, len(M04_BANK) + 1)]
 
 
 @pytest.mark.parametrize("problem", M04_BANK, ids=lambda p: p.id)
@@ -106,8 +108,9 @@ def test_d01_is_the_design_doc_sample():
         "朝起きる時間が5分早くなった", "転職してAIと無関係な仕事に", "AIが大事と言いながら一度も使っていない"]
 
 
-def test_m07_bank_ids_and_count():
-    assert [p.id for p in M07_BANK] == [f"T{i:02d}" for i in range(1, 11)]
+def test_m07_bank_ids_are_sequential():
+    assert len(M07_BANK) >= 10
+    assert [p.id for p in M07_BANK] == [f"T{i:02d}" for i in range(1, len(M07_BANK) + 1)]
 
 
 @pytest.mark.parametrize("problem", M07_BANK, ids=lambda p: p.id)
@@ -663,6 +666,54 @@ def test_app_m04_three_answers_and_satisfaction(app, tmp_path):
     app.sidebar.radio[0].set_value("📒 マイノート").run()
     assert not app.exception
     assert any("〔自己矛盾〕" in m.value for m in app.markdown)
+
+
+def answer_and_rate(app, satisfaction):
+    app.button(key="mode_M01").click().run()
+    app.text_input(key="ans_1").input("12時間しか寝れなくて")
+    next(b for b in app.button if b.label == "講評を見る").click().run()
+    next(b for b in app.button if b.label == "採点を記録").click().run()
+    app.radio(key="sat_1").set_value(satisfaction).run()
+    assert not app.exception
+
+
+def test_app_satisfaction_survives_a_visit_to_notes(app, tmp_path):
+    def saved():
+        return json.loads((tmp_path / "history.json").read_text(encoding="utf-8"))["attempts"][0]["satisfaction"]
+
+    answer_and_rate(app, 4)
+    for _ in range(2):
+        app.sidebar.radio[0].set_value("📒 マイノート").run()
+        app.sidebar.radio[0].set_value("✍️ 練習").run()
+        assert not app.exception
+        assert app.radio(key="sat_1").value == 4
+        assert saved() == 4
+    # 戻ってから選び直した値も残る
+    app.radio(key="sat_1").set_value(2).run()
+    assert saved() == 2
+
+
+def test_app_result_reflects_changes_made_in_notes(app):
+    answer_and_rate(app, 4)
+    aid = app.session_state.current.id
+    app.sidebar.radio[0].set_value("📒 マイノート").run()
+    app.checkbox(key=f"note_fav_{aid}").check().run()
+    app.sidebar.radio[0].set_value("✍️ 練習").run()
+    assert not app.exception
+    assert app.checkbox(key="fav_1").value is True
+
+
+def test_app_result_survives_deleting_the_answer_in_notes(app, tmp_path):
+    answer_and_rate(app, 4)
+    aid = app.session_state.current.id
+    app.sidebar.radio[0].set_value("📒 マイノート").run()
+    app.button(key=f"note_del_{aid}").click().run()
+    app.sidebar.radio[0].set_value("✍️ 練習").run()
+    assert not app.exception
+    assert not [c for c in app.checkbox if c.key == "fav_1"], "消した回答にお気に入りは付けられない"
+    app.radio(key="sat_1").set_value(2).run()
+    assert not app.exception
+    assert json.loads((tmp_path / "history.json").read_text(encoding="utf-8"))["attempts"] == []
 
 
 def test_app_m07_tsukkomi(app, tmp_path):

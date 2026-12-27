@@ -3,6 +3,8 @@
 Enneagram x Beebe x Nardi を統合したタイプ判定ツールのWeb版。
 """
 
+import re
+
 import streamlit as st
 
 from enneagram_tool.engine.questionnaire import (
@@ -103,6 +105,27 @@ def render_score_bar(label: str, score: float, max_score: float, width: int = 10
     filled = int(pct / 100 * 20)
     bar = "█" * filled + "░" * (20 - filled)
     return f"`{label:12s}` {bar} {score:.1f}"
+
+
+def choice_letter(answer: str | None) -> str:
+    """選んだ選択肢「A) …」の先頭から、採点に使う記号を取り出す"""
+    m = re.match(r"([A-Z])\)", answer or "")
+    return m[1] if m else ""
+
+
+def score_dominant_center(engine: QuestionnaireEngine, answers: dict[str, dict[str, str]]) -> None:
+    """優勢なセンターの詳細質問だけを採点する（コマンドライン版と同じ絞り込み方）
+
+    3センターとも採点すると同点が並び、センターの回答がタイプに効かなくなる。
+    """
+    type_maps = {
+        "center_gut": {"A": "type_1", "B": "type_8", "C": "type_9"},
+        "center_heart": {"A": "type_2", "B": "type_3", "C": "type_4"},
+        "center_head": {"A": "type_5", "B": "type_6", "C": "type_7"},
+    }
+    center = engine.get_dominant_center()
+    for qid, ans in answers[center].items():
+        engine.score_type_detail(qid, ans, type_maps[center])
 
 
 def init_session_state():
@@ -236,7 +259,7 @@ elif mode == "🎯 フル判定":
                     options,
                     key=f"q_{q.id}",
                 )
-                center_answers[q.id] = answer[2:3].strip() if answer else ""  # Extract A/B/C
+                center_answers[q.id] = choice_letter(answer)
 
             # 全センターの詳細質問を表示（判定はバックエンドで行う）
             st.markdown("### 🔍 タイプ詳細判定")
@@ -249,7 +272,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                gut_answers[q.id] = answer[2:3].strip() if answer else ""
+                gut_answers[q.id] = choice_letter(answer)
 
             st.markdown("**感情（心）センター: タイプ2, 3, 4**")
             heart_questions = [q for q in ENNEAGRAM_QUESTIONS if q.subcategory == "heart_detail"]
@@ -259,7 +282,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                heart_answers[q.id] = answer[2:3].strip() if answer else ""
+                heart_answers[q.id] = choice_letter(answer)
 
             st.markdown("**思考（頭）センター: タイプ5, 6, 7**")
             head_questions = [q for q in ENNEAGRAM_QUESTIONS if q.subcategory == "head_detail"]
@@ -269,7 +292,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                head_answers[q.id] = answer[2:3].strip() if answer else ""
+                head_answers[q.id] = choice_letter(answer)
 
             # ストレス方向
             st.markdown("### 😰 ストレス反応パターン")
@@ -282,7 +305,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0] + "\n" + lines[1]
                 options = [line.strip() for line in lines[2:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{stress_q.id}")
-                stress_answer = answer[2:3].strip() if answer else ""
+                stress_answer = choice_letter(answer)
 
             # 本能型サブタイプ
             st.markdown("### 🧬 本能型サブタイプ判定")
@@ -293,7 +316,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                instinct_answers[q.id] = answer[2:3].strip() if answer else ""
+                instinct_answers[q.id] = choice_letter(answer)
 
             # ━━━ Phase 2: 認知機能 ━━━
             st.markdown("---")
@@ -308,7 +331,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                perceive_answers[q.id] = answer[2:3].strip() if answer else ""
+                perceive_answers[q.id] = choice_letter(answer)
 
             st.markdown("### ⚖️ 判断機能（意思決定の仕方）")
             judge_questions = [q for q in COGNITIVE_QUESTIONS if q.subcategory == "judging"]
@@ -318,7 +341,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                judge_answers[q.id] = answer[2:3].strip() if answer else ""
+                judge_answers[q.id] = choice_letter(answer)
 
             st.markdown("### 🔄 外向・内向の傾向")
             orient_questions = [q for q in COGNITIVE_QUESTIONS if q.subcategory == "orientation"]
@@ -328,7 +351,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                orient_answers[q.id] = answer[2:3].strip() if answer else ""
+                orient_answers[q.id] = choice_letter(answer)
 
             st.markdown("### 🌑 影の機能チェック")
             shadow_questions = [q for q in COGNITIVE_QUESTIONS if q.subcategory == "shadow"]
@@ -338,7 +361,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                shadow_answers[q.id] = answer[2:3].strip() if answer else ""
+                shadow_answers[q.id] = choice_letter(answer)
 
             # ━━━ Phase 3: Nardi脳タイプ ━━━
             st.markdown("---")
@@ -356,7 +379,7 @@ elif mode == "🎯 フル判定":
                 if not options:
                     options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                nardi_answers[q.id] = answer[2:3].strip() if answer else ""
+                nardi_answers[q.id] = choice_letter(answer)
 
             # ━━━ Phase 4: クロスシステム検証 ━━━
             st.markdown("---")
@@ -369,7 +392,7 @@ elif mode == "🎯 フル判定":
                 question_text = lines[0]
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(question_text, options, key=f"q_{q.id}")
-                cross_answers[q.id] = answer[2:3].strip() if answer else ""
+                cross_answers[q.id] = choice_letter(answer)
 
             # 送信
             st.markdown("---")
@@ -386,16 +409,10 @@ elif mode == "🎯 フル判定":
                 for qid, ans in center_answers.items():
                     engine.score_center_question(qid, ans)
 
-                # 全センター詳細（3センター全部スコアリング）
-                gut_map = {"A": "type_1", "B": "type_8", "C": "type_9"}
-                for qid, ans in gut_answers.items():
-                    engine.score_type_detail(qid, ans, gut_map)
-                heart_map = {"A": "type_2", "B": "type_3", "C": "type_4"}
-                for qid, ans in heart_answers.items():
-                    engine.score_type_detail(qid, ans, heart_map)
-                head_map = {"A": "type_5", "B": "type_6", "C": "type_7"}
-                for qid, ans in head_answers.items():
-                    engine.score_type_detail(qid, ans, head_map)
+                # タイプ詳細
+                score_dominant_center(engine, {
+                    "center_gut": gut_answers, "center_heart": heart_answers, "center_head": head_answers,
+                })
 
                 # ストレス方向
                 stress_type_map = {
@@ -645,16 +662,16 @@ elif mode == "⚡ クイック判定":
                 lines = q.text.split("\n")
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(lines[0], options, key=f"quick_{q.id}")
-                center_ans[q.id] = answer[2:3].strip() if answer else ""
+                center_ans[q.id] = choice_letter(answer)
 
             st.markdown("### タイプ絞り込み（6問）")
-            detail_ans = {}
+            detail_ans = {"center_gut": {}, "center_heart": {}, "center_head": {}}
             for q in ENNEAGRAM_QUESTIONS:
                 if q.subcategory in ("gut_detail", "heart_detail", "head_detail"):
                     lines = q.text.split("\n")
                     options = [line.strip() for line in lines[1:] if line.strip()]
                     answer = st.radio(lines[0], options, key=f"quick_{q.id}")
-                    detail_ans[q.id] = (q.subcategory, answer[2:3].strip() if answer else "")
+                    detail_ans["center_" + q.subcategory.removesuffix("_detail")][q.id] = choice_letter(answer)
 
             st.markdown("### 認知機能クイックチェック（2問）")
             perceive_q = next((q for q in COGNITIVE_QUESTIONS if q.id == "perceive_1"), None)
@@ -665,12 +682,12 @@ elif mode == "⚡ クイック判定":
                 lines = perceive_q.text.split("\n")
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(lines[0], options, key=f"quick_{perceive_q.id}")
-                perceive_ans = answer[2:3].strip() if answer else ""
+                perceive_ans = choice_letter(answer)
             if judge_q:
                 lines = judge_q.text.split("\n")
                 options = [line.strip() for line in lines[1:] if line.strip()]
                 answer = st.radio(lines[0], options, key=f"quick_{judge_q.id}")
-                judge_ans = answer[2:3].strip() if answer else ""
+                judge_ans = choice_letter(answer)
 
             submitted = st.form_submit_button("⚡ クイック判定", use_container_width=True, type="primary")
 
@@ -679,13 +696,7 @@ elif mode == "⚡ クイック判定":
                 for qid, ans in center_ans.items():
                     engine.score_center_question(qid, ans)
 
-                type_maps = {
-                    "gut_detail": {"A": "type_1", "B": "type_8", "C": "type_9"},
-                    "heart_detail": {"A": "type_2", "B": "type_3", "C": "type_4"},
-                    "head_detail": {"A": "type_5", "B": "type_6", "C": "type_7"},
-                }
-                for qid, (subcat, ans) in detail_ans.items():
-                    engine.score_type_detail(qid, ans, type_maps[subcat])
+                score_dominant_center(engine, detail_ans)
 
                 if perceive_ans:
                     engine.score_cognitive_question(

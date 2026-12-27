@@ -1,6 +1,6 @@
 """Web版（claude.ai の Artifact）を組み立てる
 
-furiochi_lab の問題バンク・採点ルール・AIプロンプトを JSON にして template.html に埋め込む。
+furiochi_lab の問題バンク・採点ルール・AIプロンプトを JSON にして src/shell.html に埋め込む。
 使い方: python furiochi_lab/web/build.py [出力先]（既定は furiochi-lab.html）
 """
 from dataclasses import asdict

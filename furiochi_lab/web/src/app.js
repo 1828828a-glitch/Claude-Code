@@ -31,7 +31,8 @@ const S = {
   mode: "M01", problemId: null, phase: "answer",
   draft: null, attempt: null, saved: false, retryOf: null, prevAnswer: "", round: 0,
   aiError: "", canRetryAI: false, ai: "pending", useAi: true, ctl: null, stream: null,
-  generated: {}, genError: "", generating: false,
+  generated: {}, genError: "", generating: false, genCtl: null,
+  notice: "", readyId: null,
   attempts: [], storage: "memory", storageNote: "",
   flash: "", confirmDelete: null,
   answerStart: Date.now(), challenge: loadPref(), challengeStart: Date.now(),
@@ -365,9 +366,8 @@ function streamStatus(st) {
   if (!st || !st.started) return "Claudeが講評を考えています。初回は利用の許可を求められます。";
   return st.fields.good_point ? "点数と改善案をまとめています…" : "講評を書いています…";
 }
-function onEvalText(text) {
-  const st = S.stream;
-  if (!st || S.phase !== "evaluating") return;
+function onEvalText(st, text) {
+  if (S.stream !== st || S.phase !== "evaluating") return;
   st.started = true;
   st.fields = partialFields(text);
   paintStream();
@@ -386,14 +386,12 @@ function paintStream() {
     el.classList.add("is-in");
   }
 }
-async function requestEval(p, d) {
-  S.stream = { started: false, fields: {} };
-  painted.clear();
-  const data = await sample.json(buildEvalPrompt(p, d), {
-    signal: S.ctl.signal, modelTier: "default",
-    onText: u => onEvalText(u && u.text),
+async function requestEval(job) {
+  const data = await sample.json(buildEvalPrompt(job.p, job.draft), {
+    signal: job.ctl.signal, modelTier: "default",
+    onText: u => onEvalText(job.stream, u && u.text),
   });
-  return toEvaluation(data, MODES[p.mode].rubric);
+  return toEvaluation(data, MODES[job.p.mode].rubric);
 }
 
 function buildGenPrompt(mode, theme) {
@@ -435,7 +433,8 @@ function startProblem(id, retryOf = null, prevAnswer = "") {
   const now = Date.now();
   Object.assign(S, {
     problemId: id, mode: p.mode, phase: "answer", draft: null, attempt: null, saved: false, retryOf, prevAnswer,
-    aiError: "", canRetryAI: false, view: "practice", confirmDelete: null, stream: null,
+    aiError: "", canRetryAI: false, view: "practice", confirmDelete: null, stream: null, ctl: null, notice: "",
+    readyId: S.readyId === id ? null : S.readyId,
     answerStart: now, challengeStart: now,
   });
   S.round++;
@@ -454,25 +453,49 @@ function goNext() {
   const id = nextProblemId(mode, S.attempts, cur ? [cur.id] : []);
   if (id) startProblem(id);
 }
-async function finishAttempt(p, ev) {
-  const d = S.draft, now = Date.now();
+function makeAttempt(p, ev, d, retryOf) {
+  const now = Date.now();
   const a = {
     id: Math.random().toString(16).slice(2, 14), problemId: p.id, mode: p.mode, answer: d.answer, intent: d.intent, diagnosis: d.diagnosis,
-    evaluation: ev, selfScores: null, favorite: false, memo: "", retryOf: S.retryOf,
+    evaluation: ev, selfScores: null, favorite: false, memo: "", retryOf,
     problemSnapshot: p.id.startsWith("G-") ? p : null,
     elapsedSec: Number.isFinite(d.elapsedSec) ? d.elapsedSec : null, satisfaction: null,
     ts: now, createdAt: new Date(now).toISOString(),
   };
   if (d.save) Store.add(a);
-  Object.assign(S, { attempt: a, saved: d.save, phase: "result" });
+  return a;
 }
+function finishAttempt(p, ev) {
+  const a = makeAttempt(p, ev, S.draft, S.retryOf);
+  Object.assign(S, { attempt: a, saved: S.draft.save, phase: "result" });
+}
+// 講評の依頼。待つ間に別の問題へ移れるので、頼んだときの問題と回答を持ち回る
+function startJob(p) {
+  const job = { p, draft: S.draft, retryOf: S.retryOf, ctl: new AbortController(), stream: { started: false, fields: {} } };
+  Object.assign(S, { phase: "evaluating", ctl: job.ctl, stream: job.stream });
+  render();
+  return job;
+}
+const onScreen = job => S.ctl === job.ctl;
 async function askAI(p) {
-  S.phase = "evaluating"; S.aiError = ""; S.ctl = new AbortController(); S.stream = { started: false, fields: {} }; render();
-  try {
-    await finishAttempt(p, await requestEval(p, S.draft));
-  } catch (e) {
-    const code = e && e.code;
-    if (HIDE_CODES.has(code)) S.ai = "off";
+  S.aiError = "";
+  const job = startJob(p);
+  let ev = null, code;
+  try { ev = await requestEval(job); } catch (e) { code = e && e.code; }
+  if (!ev && HIDE_CODES.has(code)) S.ai = "off";
+  if (!onScreen(job)) {
+    // もう別の問題を開いている。いまの画面には触らず、履歴と知らせだけで受ける
+    if (ev) makeAttempt(p, ev, job.draft, job.retryOf);
+    if (job.draft.save) {
+      S.notice = ev ? "前の問題の講評が届きました。マイノートで読めます。"
+        : "前の問題の講評を受け取れず、履歴に残せませんでした。あなたの回答：\n" + job.draft.answer.split("\n").filter(Boolean).join("\n");
+    }
+    paintNotice();
+    if (S.view !== "practice") renderIfSafe();
+    return;
+  }
+  if (ev) finishAttempt(p, ev);
+  else {
     S.aiError = aiErrorText(code);
     S.canRetryAI = S.ai === "ready" && !["refused", "cancelled"].includes(code);
     S.phase = "self";
@@ -480,29 +503,40 @@ async function askAI(p) {
   S.ctl = null; S.stream = null; render();
 }
 async function reAsk(p, reply) {
-  const a = S.attempt, intent = [a.intent, reply].filter(Boolean).join("\n");
+  const a = S.attempt, saved = S.saved, intent = [a.intent, reply].filter(Boolean).join("\n");
   S.draft = { ...S.draft, answer: a.answer, diagnosis: a.diagnosis, intent };
-  S.phase = "evaluating"; S.ctl = new AbortController(); S.stream = { started: false, fields: {} }; render();
-  try {
-    const ev = await requestEval(p, S.draft);
-    if (S.saved) Store.update(a.id, { evaluation: ev, intent }); else S.attempt = { ...a, evaluation: ev, intent };
-  } catch (e) {
-    if (HIDE_CODES.has(e && e.code)) S.ai = "off";
-    S.flash = aiErrorText(e && e.code);
-  }
+  const job = startJob(p);
+  let ev = null, code;
+  try { ev = await requestEval(job); } catch (e) { code = e && e.code; }
+  if (!ev && HIDE_CODES.has(code)) S.ai = "off";
+  if (ev && saved) Store.update(a.id, { evaluation: ev, intent });
+  if (!onScreen(job)) return;
+  if (ev && !saved) S.attempt = { ...S.attempt, evaluation: ev, intent };
+  if (!ev) S.flash = aiErrorText(code);
   S.ctl = null; S.stream = null; S.phase = "result"; render();
 }
 async function generate(mode, theme) {
-  S.generating = true; S.genError = ""; S.ctl = new AbortController(); render();
-  try {
-    const data = await sample.json(buildGenPrompt(mode, theme), { signal: S.ctl.signal, cache: false });
-    const p = toProblem(data, mode);
-    S.generated[p.id] = p; S.generating = false; S.ctl = null; stopQueue(); startProblem(p.id); return;
-  } catch (e) {
-    if (HIDE_CODES.has(e && e.code)) S.ai = "off";
-    S.genError = e && e.code === "cancelled" ? "" : "問題を作れませんでした。" + (e && e.code === "rate_limited" ? "時間をおいて試してください。" : "もう一度試してください。");
+  const round = S.round, phase = S.phase, ctl = new AbortController();
+  Object.assign(S, { generating: true, genError: "", genCtl: ctl, readyId: null });
+  render();
+  let p = null, code;
+  try { p = toProblem(await sample.json(buildGenPrompt(mode, theme), { signal: ctl.signal, cache: false }), mode); }
+  catch (e) { code = e && e.code; }
+  S.generating = false; S.genCtl = null;
+  if (p) {
+    S.generated[p.id] = p;
+    // 待つ間に手を動かしていたら、その画面は変えずに知らせるだけにする
+    if (S.view === "practice" && S.round === round && S.phase === phase && !hasInput()) { stopQueue(); startProblem(p.id); return; }
+    S.readyId = p.id;
+  } else {
+    if (HIDE_CODES.has(code)) S.ai = "off";
+    S.genError = code === "cancelled" ? "" : "問題を作れませんでした。" + (code === "rate_limited" ? "時間をおいて試してください。" : "もう一度試してください。");
   }
-  S.generating = false; S.ctl = null; render();
+  paintNotice();
+}
+function hasInput() {
+  if (S.phase === "self") return true;
+  return [...app.querySelectorAll("#answerForm input[type=text], #answerForm textarea, #clarifyForm textarea, textarea[id^='memo-']")].some(el => el.value !== el.defaultValue);
 }
 
 // ━━━ 表示部品 ━━━
@@ -612,6 +646,22 @@ function patternCounts(mode) {
   for (const p of byMode(mode)) for (const t of patternsOf(p)) c.set(t, (c.get(t) || 0) + 1);
   return [...c.entries()].sort((x, y) => y[1] - x[1]);
 }
+function genArea() {
+  return (S.generating ? '<div class="row"><span class="thinking grow"><span class="dot"></span>問題を作っています…</span><button type="button" class="btn small" data-act="stopGen">止める</button></div>'
+    : '<button type="submit" class="btn">' + h(MODES[S.mode].name) + "の問題を作る</button>")
+    + (S.genError ? '<p class="error">' + h(S.genError) + "</p>" : "");
+}
+function noticeHtml() {
+  const p = S.readyId && getProblem(S.readyId);
+  return (S.notice ? '<p class="callout info lines">' + h(S.notice) + "</p>" : "")
+    + (p ? '<div class="callout info row"><span class="grow">新しい問題ができました。</span><button type="button" class="btn small" data-act="pick" data-id="' + p.id + '">この問題を開く</button></div>' : "");
+}
+// 入力中の欄を描き直さないよう、知らせと出題の欄だけを書き換える
+function paintNotice() {
+  const n = document.getElementById("notice"), g = document.getElementById("genArea");
+  if (n) n.innerHTML = noticeHtml();
+  if (g) g.innerHTML = genArea();
+}
 function renderPicker() {
   if (S.queue.length) {
     return '<div class="stack" style="gap:6px"><div class="row"><span class="grow"><b>' + h(S.queueLabel) + "</b>　" + (S.queuePos + 1) + " / " + S.queue.length
@@ -630,9 +680,7 @@ function renderPicker() {
   if (S.ai === "ready") {
     out += '<details' + (S.generating || S.genError ? " open" : "") + '><summary>AIで新しい問題を作る</summary><div class="body"><form id="genForm" class="stack" style="gap:8px">'
       + '<label class="field">題材の希望（任意）<input type="text" id="genTheme" placeholder="例：在宅勤務、引っ越し、新人研修"></label>'
-      + (S.generating ? '<div class="row"><span class="thinking grow"><span class="dot"></span>問題を作っています…</span><button type="button" class="btn small" data-act="stopAI">止める</button></div>'
-        : '<button type="submit" class="btn">' + h(MODES[S.mode].name) + "の問題を作る</button>")
-      + (S.genError ? '<p class="error">' + h(S.genError) + "</p>" : "") + "</form></div></details>";
+      + '<div id="genArea" class="stack" style="gap:8px">' + genArea() + "</div></form></div></details>";
   }
   return out;
 }
@@ -832,7 +880,7 @@ function renderResult(p) {
   return out;
 }
 function renderPractice() {
-  let out = (S.flash ? '<p class="callout info">' + h(S.flash) + "</p>" : "") + renderPicker();
+  let out = (S.flash ? '<p class="callout info">' + h(S.flash) + "</p>" : "") + '<div id="notice" class="stack" role="status">' + noticeHtml() + "</div>" + renderPicker();
   S.flash = "";
   const p = getProblem(S.problemId);
   if (!p) return out + '<div class="empty">' + Stage.mic(44) + '<div class="stack" style="gap:6px"><p class="empty-t">まだ問題を出していません</p><p>モードを選んで「次の問題」を押すと始まります。迷ったらホームの「今日の10分」からどうぞ。</p></div></div>';
@@ -1126,6 +1174,7 @@ document.addEventListener("click", e => {
   else if (act === "retry") startProblem(S.problemId, S.saved && S.attempt ? S.attempt.id : null, S.attempt ? S.attempt.answer : "");
   else if (act === "retryFrom") { const a = S.attempts.find(x => x.id === t.dataset.id); if (a) { if (a.problemSnapshot) S.generated[a.problemId] = a.problemSnapshot; stopQueue(); startProblem(a.problemId, a.id, a.answer); } }
   else if (act === "stopAI") { if (S.ctl) S.ctl.abort(); }
+  else if (act === "stopGen") { if (S.genCtl) S.genCtl.abort(); }
   else if (act === "retryAI") askAI(getProblem(S.problemId));
   else if (act === "memo") { Store.update(t.dataset.id, { memo: val(t.dataset.src) }); t.textContent = "保存しました"; }
   else if (act === "sat") setSatisfaction(Number(t.dataset.v));
@@ -1188,7 +1237,8 @@ document.addEventListener("submit", e => {
     if (S.phase !== "self") return;
     const fd = new FormData(f), sc = {};
     for (const a of RUBRICS[MODES[p.mode].rubric]) sc[a.key] = Number(fd.get(a.key));
-    finishAttempt(p, selfEvaluation(p, sc, fd.get("safety") || "ok", S.draft.checks)).then(render);
+    finishAttempt(p, selfEvaluation(p, sc, fd.get("safety") || "ok", S.draft.checks));
+    render();
   } else if (f.id === "clarifyForm") {
     const reply = val("clarify-" + r); if (reply && S.phase === "result") { fieldMemo.delete("clarify-" + r); reAsk(p, reply); }
   } else if (f.id === "compareForm") {

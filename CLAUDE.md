@@ -8,7 +8,7 @@ Claude Code が毎回最初に読むファイル。中身は2つのアプリと�
 
 エニアグラム統合タイプ判定は enneagram_tool と streamlit_app.py。
 
-テストは tests にあり、python3 -m pytest -q tests で20秒ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。
+テストは tests にあり、python3 -m pytest -q tests で1分ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。Web版は Chromium で開いて動かすので、node と playwright が無い環境ではその分だけ飛ばす。
 
 ## 動かし方
 

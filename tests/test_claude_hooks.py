@@ -784,3 +784,66 @@ def test_repo_shim_reads_this_repo_env_from_anywhere(tmp_path):
                           capture_output=True, text=True, cwd=tmp_path,
                           env={k: v for k, v in os.environ.items() if k not in ("CLAUDE_PROJECT_DIR", "WITH_ENV_FILE")})
     assert proc.stdout.strip() == str(ROOT / ".env")
+
+
+# ── guard.py：つなぎ方を変えても見落とさないこと ─────────────
+
+@pytest.mark.parametrize("command, expected", [
+    ("while true; do git push --force origin main; done", "deny"),
+    ("if true; then git push -f origin main; fi", "deny"),
+    ("(cd a; ls); git push --force origin main", "deny"),
+    ("(cd a && ls)&&git push --force origin main", "deny"),
+    ("git push --force origin main # it's ok", "deny"),
+    ("# don't worry\ngit push --force origin main", "deny"),
+    ("cat <<EOF\ndon't\nEOF\ngit push --force origin main", "deny"),
+    ("cat <<A\ndon't\nA\ngit push --force origin main\ncat <<B\ndon't\nB", "deny"),
+    ("bash <<'EOF'\ngit push --force origin main\nEOF", "deny"),
+    ("echo don't; git push --force origin main", "deny"),
+    ("git push \\\n  --force origin main", "deny"),
+    ("bash -lc 'rm -rf /'", "deny"),
+    ("bash -ec 'git push --force origin main'", "deny"),
+    ("cat < .env; git push --force origin main", "deny"),
+    ("for d in a b; do rm -rf $d; done", "ask"),
+    ("if [ -d build ]; then rm -rf build; fi", "ask"),
+    ("! rm -rf build", "ask"),
+    ("(cd a && ls); rm -rf build", "ask"),
+    ("find . -name x | xargs -n 1 rm -rf", "ask"),
+    ("ls | xargs -I {} rm -rf {}", "ask"),
+    ("nice -n 10 rm -rf build", "ask"),
+    ("timeout -s KILL 5 rm -rf build", "ask"),
+    ("env -u FOO rm -rf build", "ask"),
+    ("curl -sX DELETE https://example.com/x", "ask"),
+    ("curl -sXPOST https://example.com/x", "ask"),
+    ("curl -d a=1 -ofile https://example.com/x", "ask"),
+    ("curl -d'{\"a\":1}' https://example.com/x", "ask"),
+    ("curl -s -d@a.json https://example.com/x", "ask"),
+    ("curl -T./file https://example.com/x", "ask"),
+    ("curl -4XPOST https://example.com/x", "ask"),
+    ("curl -0d a=1 https://example.com/x", "ask"),
+    ("ls | xargs --max-lines rm -rf", "ask"),
+    # 二重引用符の中の $( ) にある # は、コメントではない
+    ('echo "$(grep "foo # bar" x)"; git push --force origin main', "deny"),
+    ('echo "$(echo "x #y")"; rm -rf ~', "deny"),
+    ('echo "$(git log --grep="fix #3")"; rm -rf build', "ask"),
+    ('echo "$(echo "a #b")"; gh pr merge 3', "ask"),
+    ("echo \\ #foo; git push --force origin main", "deny"),
+])
+def test_guard_sees_through_shell_syntax(command, expected):
+    assert guard("Bash", command=command) == expected
+
+
+@pytest.mark.parametrize("command", [
+    "for f in *.py; do wc -l $f; done",
+    "(cd furiochi_lab && ls); git status",
+    "ls  # rm -rf build はしない",
+    "git commit -m \"$(cat <<'EOF'\nrm -rf を止める\n\ngit push --force origin main も止める\nEOF\n)\"",
+    "git commit -m '1行目\nrm -rf build の説明'",
+    "timeout -s KILL 5 ls",
+    "curl -sX DELETE http://localhost:8000/x",
+    "curl -sXGET https://example.com/x",
+    "curl -fsSLo data.json https://example.com/data.json",
+    "bash -lc 'ls -la'",
+    "echo $((1 + 2)); ls",
+])
+def test_guard_shell_syntax_does_not_bother_ordinary_commands(command, tmp_path):
+    assert guard("Bash", cwd=tmp_path, command=command) is None
