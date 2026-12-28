@@ -277,8 +277,10 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 @media (hover: hover) and (min-width: 640px) { .keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; color: var(--soft); font-size: 14px; } }
 kbd { display: inline-block; min-width: 24px; padding: 0 6px; margin-right: 5px; border: 1.5px solid currentColor; border-radius: 6px; font: 700 13px/21px var(--body); text-align: center; }
 
-.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); translate: -50% 0; z-index: 9; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100% - 32px); padding: 6px 6px 6px 20px; border-radius: 28px; background: var(--ink); color: #fff; font-weight: 700; font-size: 15px; box-shadow: 0 0 0 2px #fff; }
+.toasts { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); translate: -50% 0; z-index: 9; display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 20px; border-radius: 28px; background: var(--ink); color: #fff; font-weight: 700; font-size: 15px; box-shadow: 0 0 0 2px #fff; }
 .toast span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; line-height: 1.4; }
+#noted { -webkit-line-clamp: 9; }
 .toast button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #fff; color: var(--ink); font-weight: 700; flex: none; }
 
 /* スマホの横持ち。円盤を左、結果を右に置く */
@@ -377,7 +379,10 @@ kbd { display: inline-block; min-width: 24px; padding: 0 6px; margin-right: 5px;
     <ul class="keys"><li><kbd>Space</kbd>回す・スキップ</li><li class="plain"><kbd>S</kbd>出たものを外す</li><li class="plain"><kbd>R</kbd>全部戻す</li><li class="fair"><kbd>Z</kbd>いまの当たりを取り消す</li><li class="plain"><kbd>E</kbd>リストを書く</li><li class="fair"><kbd>E</kbd>参加者を書く</li><li><kbd>Esc</kbd>書き終える</li><li><kbd>M</kbd>消音</li><li><kbd>F</kbd>全画面</li></ul>
   </section>
 </main>
-<div class="toast" id="toast" role="status" hidden><span id="told"></span><button type="button" id="undo">元に戻す</button></div>
+<div class="toasts" id="toasts">
+  <div class="toast" id="note" role="status" hidden><span id="noted"></span><button type="button" id="relink"></button></div>
+  <div class="toast" id="toast" role="status" hidden><span id="told"></span><button type="button" id="undo">元に戻す</button></div>
+</div>
 
 <!-- 最初に開く抽選会。参加者は1行に1人、景品は表計算から貼ったままの形で書く -->
 <script type="text/plain" id="first-people" data-title="抽選会">
@@ -741,14 +746,15 @@ const endLap = l => Math.max(0, ...laps(l).keys());
 const byHand = l => endLap(l) > 1 && (l.duel ?? laps(l).get(endLap(l)) < rows(l).length);     // おまかせなら、最後の周の景品が人数より少ないとき、じゃんけんにする
 const isDuel = (l, p) => !!p && raffle(l) && byHand(l) && lapOf(l, p) === endLap(l);
 const due = l => raffle(l) && !!next(l) && rows(l).length > 0 && !here(l).length;           // 全員に当たって、次の周を待っているところ
-// 書き換える前の並び a の i 番目が、書き換えたあとの並び b の何番目になったかを返す。無くなったものは -1。
+// 書き換える前の並び a の i 番目が、書き換えたあとの並び b の何番目になったかを返す。無くなったものは -1。far には、順番を飛び越えて動いたものが入る。
 // まず順番を保ったまま、いちばん多く合う組み合わせを採る。次に場所を移したもの、twin で同じとみなせるもの、最後に同じ所で書き直したものを結ぶ。
 // like は、同じものなら正の数、違えば 0。確かなほど大きくし、1000 を超えたものは頭と尻から先に結ぶ。twin は、中身が違っても同じものとみてよいとき true
 function trace(a, b, like, twin = () => false) {
-  const to = a.map(() => -1), from = b.map(() => -1), knots = [], tie = (i, j) => { to[i] = j; from[j] = i; };
+  const to = Object.assign(a.map(() => -1), { far: new Set() }), from = b.map(() => -1), knots = [], tie = (i, j) => { to[i] = j; from[j] = i; };
   let s = 0, n = a.length, m = b.length;
-  for (; s < n && s < m && like(a[s], b[s]) > 1000; s++) { tie(s, s); knots.push([s, s]); }
-  const tail = []; while (n > s && m > s && like(a[n - 1], b[m - 1]) > 1000) { tie(--n, --m); tail.unshift([n, m]); }
+  for (; s < n && s < m; s++) if (like(a[s], b[s]) > 1000) { tie(s, s); knots.push([s, s]); } else if (like(a[s], a[s]) || like(b[s], b[s])) break;      // 空の行どうしは飛ばす
+  const tail = [], twice = (x, k) => { while (--k >= s) if (like(x, b[k]) > 1000) return true; return false; };      // 同じものが上にもあれば、尻からは結ばず、上を先に採る
+  while (n > s && m > s && like(a[n - 1], b[m - 1]) > 1000 && !twice(a[n - 1], m - 1)) { tie(--n, --m); tail.unshift([n, m]); }
   const N = n - s, M = m - s, w = (i, j) => i * (M + 1) + j;
   if (N * M && N * M < 2e6) {
     const W = new Float64Array((N + 1) * (M + 1)), hit = (i, j) => { const k = like(a[s + i], b[s + j]); return k && k + W[w(i + 1, j + 1)]; };
@@ -758,7 +764,7 @@ function trace(a, b, like, twin = () => false) {
     }
   }
   const left = i => to[i] < 0 && like(a[i], a[i]) > 0, open = j => from[j] < 0 && like(b[j], b[j]) > 0;       // 空の行は数えない
-  a.forEach((x, i) => { if (left(i)) { let best = 0, at = -1; b.forEach((y, j) => { const k = open(j) ? like(x, y) : 0; if (k > best) { best = k; at = j; } }); if (at >= 0) tie(i, at); } });
+  a.forEach((x, i) => { if (left(i)) { let best = 0, at = -1; b.forEach((y, j) => { const k = open(j) ? like(x, y) : 0; if (k > best) { best = k; at = j; } }); if (at >= 0) { tie(i, at); to.far.add(i); } } });
   // 半分より多く変わっていたら、直したのではなく別のものに入れ替えたとみて、ここで終わる
   if (a.filter((_, i) => left(i)).length > Math.max(1, a.length / 2)) return to;
   a.forEach((x, i) => { if (left(i)) { const j = b.findIndex((y, j) => open(j) && twin(x, y)); if (j >= 0) tie(i, j); } });
@@ -771,54 +777,132 @@ function trace(a, b, like, twin = () => false) {
   return to;
 }
 /* 名簿を書き換えても、当たりが別の人に移らないようにする。
-   書き始めてから欄を出るまで、もとの名前と、その人がもらった景品を desk に覚えておく。seats は行ごと、gone は名簿にいない人のぶん。
-   1行だけの打ち直しは、いったん空になっても同じ人。行の数が変わるか、2行以上がいちどに変わったら、同じ名前の行どうしを結び、残りは同じ場所の行どうしを結ぶ。
-   行ごと消えた人は、out の控えの at を -1 にして残し、同じ名前が書き足されたら、その人が戻ったとみる */
-let desk = null;
-const names = text => text.split('\n').map(s => s.trim());
+   書き始めたときの名簿と、当たっていた人を desk に控えておき、1字打つたびに、その人がいまどの行にいるかを follow で決め直す。
+   どこにもいなければ帰ったとみて、out の控えの at を -1 にする。取り違えることもありうるので、つながりが変わった人は、欄を出たときに tell で必ず知らせる。
+   desk は欄を出ても残し、回したり景品を直したりして中身が変わったら作り直す */
+let desk = null;                                               // crew: 書き始めたときの、もとの名簿の人。seats: いまの各行にいる人で、書き足した行は欄を出るまで null。held: 当たった人
+const names = text => text.split('\n').map(s => s.trim()), alike = (x, y) => x && x === y ? 1001 : 0;
+const seated = l => desk?.l === l && desk.mark === JSON.stringify(l);
 function sit(l) {
-  const now = names(l.text), seats = now.map(name => ({ name, ids: [], fresh: !name })), gone = [], marked = new Set(l.out.map(o => o.id));
-  for (const o of l.out) { if (!now[o.at]) { o.at = -1; gone.push({ name: o.name, ids: [o.id] }); } else seats[o.at].ids.push(o.id); }
+  const crew = names(l.text).map(name => name ? { name, ids: [] } : null), held = [], marked = new Set(l.out.map(o => o.id));
+  const gone = name => ({ name, ids: [] }), hold = (h, id) => { if (!h.ids.length) held.push(h); h.ids.push(id); };
+  for (const o of l.out) { const h = crew[o.at] || gone(o.name); hold(h, o.id); h.from = crew[o.at] ? o.at : -1; }      // from: この周に当たった人が、前に欄を出たときにいた行
   // 前の周とじゃんけんの当たりは out に控えが無いので、名前でたどる。同じ名前が2人いたら、どちらのものか決められないので触らない
-  for (const p of l.prizes) if (p.who && !marked.has(p.id)) { const same = [...seats, ...gone].filter(s => s.name === p.who); if (!same.length) gone.push({ name: p.who, ids: [p.id] }); else if (same.length < 2) same[0].ids.push(p.id); }
-  return { l, seats, gone };
+  for (const p of l.prizes) if (p.who && !marked.has(p.id)) { const same = [...crew, ...held.filter(h => !crew.includes(h))].filter(s => s?.name === p.who); if (same.length < 2) hold(same[0] || gone(p.who), p.id); }
+  return { l, crew, seats: [...crew], held, step: 0, sure: true };
 }
-function follow(l, text) {
-  if (desk?.l !== l) desk = sit(l);
-  const a = names(l.text), b = names(text), old = desk.seats, inline = a.length === b.length && a.filter((s, i) => s !== b[i]).length < 2;
-  const to = inline ? a.map((_, i) => i) : trace(a, b, (x, y) => x && x === y ? 1001 : 0), seats = b.map(name => ({ name, ids: [], fresh: true }));
-  const called = i => to[i] >= 0 && b[to[i]] || old[i].name;                                  // その行の人の、いまの名前
-  old.forEach((seat, i) => { if (to[i] >= 0) seats[to[i]] = seat; else if (seat.ids.length) desk.gone.push(seat); for (const p of l.prizes) if (seat.ids.includes(p.id)) p.who = called(i); });
-  for (const o of l.out) if (o.at >= 0) { o.name = called(o.at); o.at = to[o.at]; }
-  desk.seats = seats; l.text = text;
-  if (!inline) welcome(l);
+// 見つけた行を、その人の席にする。at はいま書いている行で、もとの席がそこにある人は、書き終わるまで動かさない。typing なら、その行を新しい席にするのも待つ
+function claim(at = -1, typing = false) {
+  const { seats, held } = desk;
+  for (const h of held) {
+    const i = seats.indexOf(h); if (!(h.row >= 0) || seats[h.row]?.ids.length || at >= 0 && (i === at || typing && h.row === at)) continue;
+    if (i >= 0) seats[i] = null; seats[h.row] = h; h.twin ||= h.dup;
+  }
 }
-// 新しく書かれた名前が、名簿から消えた人のものなら、当たりをその行につなぎ直す。円盤から抜ける人の数を返す
-function welcome(l) {
-  let n = 0;
-  names(l.text).forEach((name, i) => {
-    const seat = desk.seats[i], k = !name || seat.ids.length || !seat.fresh && seat.name === name ? -1 : desk.gone.findIndex(g => g.name === name);
-    if (k >= 0) { [desk.seats[i]] = desk.gone.splice(k, 1); for (const o of l.out) if (desk.seats[i].ids.includes(o.id)) { o.at = i; n++; } }
+// sure は、貼るなどして名前がまとまって入ったとき。1字ずつ打っているあいだは、まだ途中かもしれない
+function follow(l, text, sure = true) {
+  if (!seated(l)) desk = sit(l);
+  const { held } = desk, a = names(l.text), b = names(text), inline = a.length === b.length && a.filter((s, i) => s !== b[i]).length < 2;
+  // 林田と打つ途中や、林田を1字ずつ消す途中で「林」になっただけなら、帰った林さんの席とは決めない
+  const at = inline ? b.findIndex((s, i) => s !== a[i]) : -1, less = at >= 0 && a[at].startsWith(b[at]);
+  claim(at, !desk.sure && (desk.less || !!b[at]?.startsWith(a[at]))); desk.less = less; desk.sure = sure; desk.step++;
+  const seats = b.map(() => null), taken = new Set(), put = (h, j) => { h.row = j; if (j >= 0) taken.add(j); }, find = by => { for (const h of queue) if (h.row < 0) put(h, by(h)); };
+  const to = inline ? a.map((_, i) => i) : trace(a, b, alike);
+  // 名前だけ消した行は、隣の行からたどる。空の行が並んでいて1つ減ったら、いま名前を消したばかりのほうが無くなったとみる
+  for (const i of a.flatMap((s, i) => s || to[i] >= 0 ? [] : [i]).sort((x, y) => (x === desk.at) - (y === desk.at))) {
+    const above = i ? to[i - 1] : -1; to[i] = [i && above < 0 ? -1 : above + 1, to[i + 1] - 1].find(j => b[j] === '' && !to.includes(j)) ?? -1;
+  }
+  to.forEach((j, i) => { if (to.far?.has(i) && desk.seats[i]?.ids.length) to[i] = -1; });       // 当たった人の行が離れた所へ動いていたら、もとの場所に似た名前がないかを先にみる
+  to.forEach((j, i) => {
+    const p = desk.seats[i]; if (j >= 0) seats[j] = b[j] || p?.ids.length ? p : null; if (j >= 0 || !p) return;       // 当たっていない人の席は、名前を消したら空ける
+    // 行ごと消えた人の場所を覚えておく。欄の中で行を移していたら、いま上にいる人のすぐ下に控え直す
+    const { seats: s, crew } = desk, above = (list, k) => list.slice(0, k).findLast(q => q && s.includes(q) && crew.includes(q)), up = above(s, i), k = crew.indexOf(p); p.lost = desk.step;
+    if (k < 0 || above(crew, k) !== up) { desk.crew = crew.filter(q => q !== p); desk.crew.splice(desk.crew.indexOf(up) + 1, 0, p); }
   });
-  return n;
+  desk.at = at;
+  // 確かな順に決めていく
+  const stranger = s => !desk.crew.some(p => p?.name === s), stood = new Set(to.filter((j, i) => a[i] === b[j]));                    // stood: 前からあった行
+  const place = ok => { for (const { h, j } of vacant(b, seats, taken)) if (h.row < 0 && !taken.has(j) && ok(h, b[j])) put(h, j); };
+  // もとから同じ名前の別の人がいる行は除く。その人の行も消えているなら、行がその人のぶんより多いときだけ、当たった人の行とみる
+  const other = (h, name) => {
+    const js = b.flatMap((s, j) => s === name && !taken.has(j) && (seats[j]?.name !== s || seats[j].late) ? [j] : []), j = js.length > desk.crew.filter(p => p?.name === name && !p.ids.length && !p.away && !seats.includes(p)).length ? js[0] : -1;
+    h.dup = stood.has(j); return j;
+  };
+  const queue = [...held].sort((x, y) => seats.includes(y) - seats.includes(x) || (y.lost || 0) - (x.lost || 0));       // 同じ名前の人が2人当たっていたら、いま席のある人、あとから消えた人の順にみる
+  for (const h of held) { h.row = -1; h.dup = false; }
+  find(h => b.findIndex((s, j) => s === h.name && seats[j] === h));                                                                 // 自分の席に、同じ名前
+  find(h => { const j = seats.indexOf(h), s = b[j]; return s && stranger(s) && [...h.name].some(c => s.includes(c)) ? j : -1; });    // 自分の席に、似た名前。佐藤を佐藤（営業）に直したら、あとから来た別の佐藤より先にみる
+  place((h, s) => s.includes(h.name) && stranger(s));                                                                              // 行ごと消えて、同じ場所に似た名前
+  find(h => other(h, h.name));                                                                                                     // ほかの行に、同じ名前
+  // 自分の席に、別の名前。当たった2人の名前を書き入れ替えて、打ち直した行を相手に先に取られていたら、相手が空けた行に決める
+  find(h => { const j = seats.indexOf(h), k = taken.has(j) ? seats.findIndex((s, k) => s?.row >= 0 && b[k] && !taken.has(k)) : -1; return j < 0 || !b[j] ? -1 : k < 0 ? j : k; });
+  find(h => h.full ? other(h, h.full) : -1);                                                                                       // 打ち直してから、行ごと移した
+  place(() => true);                                                                                                               // 行ごと消えて、同じ場所に別の名前
+  for (const h of held) {
+    h.now = h.row < 0 ? h.name : b[h.row]; if (h.row >= 0 && !(less && h.row === at)) h.full = h.now;
+    for (const p of l.prizes) if (h.ids.includes(p.id)) p.who = h.now;
+    for (const o of l.out) if (h.ids.includes(o.id)) { o.name = h.now; o.at = h.row; }
+  }
+  desk.seats = seats; l.text = text; desk.mark = JSON.stringify(l);
 }
-// 欄を出たら desk を捨てる。空のままの行にいた人は、帰ったとみる。当たりの名前が変わったら、そのことを知らせる
-function leave() {
-  if (!desk) return;
-  const { l, seats } = desk, b = names(l.text), back = l.give ? welcome(l) : 0; desk = null;
-  if (!l.give || l !== cur()) return;
-  for (const o of l.out) if (o.at >= 0 && !b[o.at]) o.at = -1;
-  if (back) { rebuild(); drawGifts(); } else drawList();
-  save();
-  const moved = seats.flatMap((seat, i) => seat.ids.length && b[i] && b[i] !== seat.name ? [[seat, b[i]]] : []);
-  if (!moved.length) return;
-  // 戻すと、当たりは前の名前の人のものになる。その人は帰ったとみて、新しい名前の人は円盤に載せる
-  offer(moved.length > 1 ? `${moved.length}人の当たりを、新しい名前に付け替えました` : `${moved[0][0].name}の当たりを、${moved[0][1]}に付け替えました`, l.id, () => {
-    const l = cur(); for (const [{ name, ids }] of moved) { for (const p of l.prizes) if (ids.includes(p.id)) p.who = name; for (const o of l.out) if (ids.includes(o.id)) { o.name = name; o.at = -1; } }
-  }, moved.length > 1 || moved[0][0].name.length > 8 ? '前の名前に戻す' : `${moved[0][0].name}に戻す`);
+// 行ごと消えた当たりの人と、その場所に新しく書かれた行の組を、確かな順に返す。場所は、もとの名簿で上にいた人のすぐ下か、下にいた人のすぐ上。
+// 新しい行と同じ名前がほかの行にもあれば、行を写して動かす途中とみて組に入れない。組がいくつもできたら、同じ字の多いもの、あとから消えた人、並びの近いものを先にする
+function vacant(b, seats, taken) {
+  const { crew, held } = desk, known = new Set(taken), pairs = [];
+  if (!held.some(h => h.row < 0 && h.lost && !seats.includes(h))) return pairs;
+  const row = crew.map(p => {                                  // もとの名簿の人が、いまいる行。当たっていない人は、いったん消えても同じ名前で書き戻されていれば、そこ
+    const j = !p ? -1 : p.row >= 0 ? p.row : seats.includes(p) ? seats.indexOf(p) : p.ids.length ? -1 : b.findIndex((s, j) => s === p.name && !seats[j] && !known.has(j));
+    known.add(j); return j;
+  });
+  const lost = crew.flatMap((p, i) => p && row[i] < 0 ? [i] : []);
+  if (b.filter((s, j) => s && !seats[j] && !known.has(j)).length > Math.max(2, b.filter(Boolean).length / 2)) return pairs;       // 半分より多くが見覚えのない名前なら、別の名簿に入れ替えたとみる
+  for (const i of lost) if (crew[i].ids.length) {
+    const h = crew[i], up = row.findLastIndex((j, k) => k < i && j >= 0), down = row.findIndex((j, k) => k > i && j >= 0), between = (m, n) => lost.filter(k => k > m && k < n).length;
+    const run = (j, way, nth) => { for (; j >= 0 && j < b.length && !known.has(j); j += way) if (b[j] && b.indexOf(b[j]) === b.lastIndexOf(b[j])) pairs.push({ h, j, same: [...h.name].filter(c => b[j].includes(c)).length, off: Math.abs(nth--) }); };
+    run(up < 0 ? 0 : row[up] + 1, 1, between(up, i)); run(down < 0 ? b.length - 1 : row[down] - 1, -1, between(i, down < 0 ? crew.length : down));
+  }
+  return pairs.sort((x, y) => y.same - x.same || y.h.lost - x.h.lost || x.off - y.off);
 }
+// 当たりのつながりが変わった人を知らせる。円盤に載る人が変わるので、名前が変わったとき、同じ名前の別の行に移ったとき、名簿から消えたときは、黙って進めない
+let note = null;                                               // いま出ているお知らせ。live は、戻すものがまだあるか
+function tell() {
+  claim();
+  const { l, held, seats, crew } = desk, id = l.id, some = names(l.text).some(Boolean), inLap = h => l.out.some(o => h.ids.includes(o.id)), pick = f => held.filter(f).map(h => ({ ...h }));
+  const named = pick(h => h.now !== h.name), moved = pick(h => (h.twin || h.from < 0) && h.now === h.name && h.row >= 0 && inLap(h)), gone = pick(h => some && h.from >= 0 && h.row < 0);      // 空にした欄は、書き直す途中とみて待つ
+  for (const h of held) { h.name = h.now; h.twin = false; if (some) h.from = inLap(h) ? h.row : -1; }
+  // 控えを、いまの名簿に合わせ直す。消えた人は、上にいた人のすぐ下に残しておく。当たった人どうしの行が入り組んでいたら控えを捨て、次に書き始めたときに作り直す
+  if (held.some(h => h.row >= 0 && seats[h.row] !== h)) desk = null;
+  else {
+    const left = crew.filter(p => p && !p.ids.length && !seats.includes(p)), back = name => { const p = left.splice(left.findIndex(p => p.name === name) >>> 0, 1)[0]; if (p) p.away = false; return p; };      // 消してから同じ名前で書き戻した行は、もとの人とみる
+    desk.seats = names(l.text).map((name, j) => !name || seats[j]?.ids.length || seats[j]?.name === name ? seats[j] : back(name) || { name, ids: [], late: true }); if (some) for (const p of left) p.away = true;
+    desk.crew = [...desk.seats];
+    let k = 0; for (const p of crew) if (p) { const i = desk.crew.indexOf(p); if (i >= 0) k = i + 1; else if (p.ids.length || !desk.seats.some(q => q?.name === p.name)) desk.crew.splice(k++, 0, p); }
+  }
+  const kinds = [named, moved, gone].filter(a => a.length); if (!kinds.length) return;
+  const who = a => a.length > 1 ? `${a.length}人` : a[0].name, brief = a => a.length < 2 && a[0].name.length < 9;
+  const text = [named.length && `${who(named)}の当たりを、${named.length > 1 ? '新しい名前' : named[0].now}に付け替えました`, moved.length && `${who(moved)}の当たりを、あとから書き足した同じ名前の人に移しました`,
+    gone.length && `${who(gone)}が参加者の欄にいません。当たりの記録は残しています`].filter(Boolean).join('。');
+  const word = kinds.length > 1 ? 'まとめて戻す' : named.length ? brief(named) ? `${who(named)}に戻す` : '前の名前に戻す' : moved.length ? '別人として扱う' : brief(gone) ? `${who(gone)}を戻す` : '参加者に戻す';
+  const outs = (l, { ids }) => l.out.filter(o => ids.includes(o.id));
+  note = { live: () => { const l = S.lists.find(x => x.id === id); return !!l && (named.some(h => l.prizes.some(p => h.ids.includes(p.id) && p.who === h.now)) || moved.some(h => outs(l, h).some(o => o.at >= 0)) || gone.some(h => outs(l, h).some(o => o.at < 0))); } };
+  notify('note', text, word, id, () => {
+    const l = cur();
+    for (const h of moved) for (const o of outs(l, h)) o.at = -1;
+    // 当たりは前の名前の人のものに戻す。その名前が名簿に無ければ、帰ったとみる。新しい名前の人は円盤に載せる
+    for (const h of named) {
+      for (const p of l.prizes) if (h.ids.includes(p.id) && p.who === h.now) p.who = h.name;
+      for (const o of outs(l, h)) if (o.name === h.now) { o.name = h.name; o.at = names(l.text).findIndex((s, j) => s === h.name && !l.out.some(x => x.at === j)); }
+    }
+    for (const h of gone) if (outs(l, h).some(o => o.at < 0)) {
+      const a = l.text ? l.text.split('\n') : [], k = Math.min(h.from, a.length), blank = a[k]?.trim() === '';
+      a.splice(k, blank ? 1 : 0, h.name); l.text = a.join('\n'); if (!blank) for (const o of l.out) if (o.at >= k) o.at++;
+      for (const o of outs(l, h)) o.at = k;
+    }
+  });
+}
+function leave() { if (seated(cur())) tell(); }
 // 欄の外から名簿を丸ごと書き換える
-function swap(l, text) { leave(); follow(l, text); welcome(l); desk = null; }
+function swap(l, text) { leave(); follow(l, text); tell(); }
 // 同じページを2つ開いているとき、もう片方で変えたリストを取り込む。取り込まないと、あとから触ったほうが古い中身で上書きする
 function sync() {
   const had = kept, d = load();
@@ -1137,9 +1221,9 @@ function flood(c) {
   stage.style.setProperty('--win', face); stage.style.setProperty('--win-on', text);
   stage.classList.toggle('darktext', text === INK);
 }
-// 画面が切り替わって0.7秒は、そこに出たばかりのボタンを受けつけない。勢いで押した2回目が、選ぶつもりのない人や「元に戻す」を押してしまうのを防ぐ
+// 画面が切り替わって0.7秒は、そこに出たばかりのボタンを受けつけない。勢いで押した2回目が、選ぶつもりのない人や「元に戻す」、消えたお知らせの下にあるものを押してしまうのを防ぐ
 let still = [0, ''];
-const settle = where => { still = [performance.now() + 700, where]; };
+const settle = where => { const now = performance.now(); still = [now + 700, now < still[0] ? `${still[1]}, ${where}` : where]; };
 addEventListener('click', e => { if (e.timeStamp < still[0] && e.target.closest?.(still[1])) { e.stopPropagation(); e.preventDefault(); } }, true);
 // 結果が出て0.5秒は受けつけない。止まりぎわにスキップのつもりで押した手が、結果を消してしまうのを防ぐ
 const press = () => {
@@ -1214,15 +1298,16 @@ function cancel(p) {
 }
 
 /* 円盤の下のひとこと */
-// 当たりの記録や名簿をまとめて消すボタンと、表の当たった行は、2度押してもらう。会の途中の押し間違いで失わないように。続けざまの2度押しは1回とみなす
+// 当たりの記録や名簿をまとめて消すボタンと、表の当たった行は、2度押してもらう。会の途中の押し間違いで失わないように。続けざまの2度押しは1回とみなす。2度目を待つのは同時に1か所だけで、画面の中身が変わったら1度目は無かったことにする
+let disarm = () => {};
 const wins = l => l.prizes.filter(p => p.who).length;
 function twice(el, ask, fn) {
   let t = 0, at = 0, was = '';
-  const off = () => { clearTimeout(t); t = 0; el.textContent = was; };
+  const off = () => { clearTimeout(t); t = 0; el.textContent = was; disarm = () => {}; };
   return () => {
     if (t) { if (performance.now() - at > 350) { off(); fn(); } return; }
     const q = ask(); if (!q) { fn(); return; }
-    was = el.textContent; el.textContent = q; at = performance.now(); t = setTimeout(off, 4000);
+    disarm(); disarm = off; was = el.textContent; el.textContent = q; at = performance.now(); t = setTimeout(off, 4000);
   };
 }
 function button(text, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = fn; return b; }
@@ -1315,6 +1400,7 @@ function drawTray() {
 }
 // 景品の表。周の変わり目に見出しを入れて、次に渡す行が見えるところまで送る
 function drawGifts() {
+  disarm();
   const l = cur(), box = $('prizes'), n = rows(l).length, end = endLap(l), hand = byHand(l), by = laps(l);
   $('panel').classList.toggle('fairly', l.give); $('give').checked = l.give; $('gifts').hidden = !l.give; $('autobox').hidden = l.give;
   document.querySelectorAll('.plain').forEach(e => { e.hidden = l.give; }); document.querySelectorAll('.fair').forEach(e => { e.hidden = !l.give; });
@@ -1378,22 +1464,24 @@ function drawTabs() {
 // いまのリストを画面に広げる
 function open() {
   const l = cur();
-  desk = null; $('title').value = l.title; listBox.value = l.text; listBox.scrollTop = 0; $('editor').hidden = true; closeCrowd();
-  drawTabs(); drawTray(); drawHead(); rebuild(true); drawGifts();
+  $('title').value = l.title; listBox.value = l.text; listBox.scrollTop = 0; $('editor').hidden = true; closeCrowd();
+  drawTabs(); drawTray(); drawHead(); rebuild(true); drawGifts(); stale();
 }
 // 抽選会のあいだは、ページの名前のかわりに会の題名を出す
 const APP = $('head').innerHTML;
 function drawHead() { const l = cur(), own = l.give && l.title.trim(); $('head').classList.toggle('own', !!own); if (own) $('head').textContent = own; else $('head').innerHTML = APP; }
-// 「元に戻す」を7秒だけ出す。back で戻すのは、いまの操作だけ
-let toastTimer, undoing = null;                                // undoing: 「元に戻す」で中身が戻るリスト
-const calmDown = () => { $('toast').hidden = true; };
-const touched = () => { if (undoing === S.cur) calmDown(); };   // そのリストをさらに触ったら引っ込める。あとの作業を消さないため
-function offer(text, id, back, word = '元に戻す') {
-  $('told').textContent = text; $('undo').textContent = word; $('toast').hidden = false; undoing = id; settle('#toast');
-  $('undo').onclick = () => { if (S.lists.some(l => l.id === id)) S.cur = id; back(); open(); save(); calmDown(); };
-  clearTimeout(toastTimer); toastTimer = setTimeout(calmDown, 7000);
+// お知らせを7秒だけ出す。長い文なら、読みきれる時間まで延ばす。toast は、いまの操作を取り消す「元に戻す」。note は、当たりのつながりが変わったとき。片方を押して戻るのは、そのお知らせに書いた変更だけ
+let undoing = null;                                            // undoing: 「元に戻す」で中身が戻るリスト
+const timers = {}, hide = box => { $(box).hidden = true; };
+const stale = () => { if (note && !note.live()) { note = null; hide('note'); } };
+const touched = () => { if (undoing === S.cur) hide('toast'); stale(); };   // そのリストをさらに触ったら、「元に戻す」は引っ込める。あとの作業を消さないため
+function notify(box, text, word, id, back) {
+  const [told, undo] = $(box).children;
+  told.textContent = text; undo.textContent = word; $(box).hidden = false; settle('#' + box);
+  undo.onclick = () => { if (S.lists.some(l => l.id === id)) S.cur = id; back(); hide(box); open(); save(); if (box === 'note') touched(); settle('*'); };
+  clearTimeout(timers[box]); timers[box] = setTimeout(hide, Math.max(7000, text.length * 180), box);
 }
-function undoable(text, id, back) { open(); save(); offer(text, id, back); settle('#toast, #say'); }
+function undoable(text, id, back) { open(); save(); undoing = id; notify('toast', text, '元に戻す', id, back); settle('#say'); }
 const rewind = was => () => { const d = JSON.parse(was), now = S.lists.find(x => x.id === d.id); if (now) Object.assign(now, d, { title: now.title }); else S.lists.push(d); S.cur = d.id; };
 function rewrite(told, change) {
   leave();
@@ -1418,18 +1506,29 @@ choices('snd', 'set', Object.entries(SETS).map(([k, s]) => [k, s.name]), v => {
 choices('len', 'sec', LENS, v => { S.sec = v; });
 
 $('wheel').onclick = press;
-listBox.oninput = () => { const l = cur(); if (l.give) follow(l, listBox.value); else l.text = listBox.value; rebuild(); drawGifts(); touched(); save(); };
+listBox.oninput = e => {
+  const l = cur();
+  if (l.give) follow(l, listBox.value, !e || !e.isComposing && !/omposition/.test(e.inputType) && listBox.value.length - l.text.length > 1); else l.text = listBox.value;
+  rebuild(); drawGifts(); touched(); save();
+};
 listBox.onblur = () => { if (document.activeElement !== listBox) leave(); };                  // 別の窓を見に行っただけなら、まだ続き
 addEventListener('pointerdown', e => { if (e.target.closest?.('button, input, label')) leave(); }, true);   // iPhone では、ボタンを押しても欄から出たことにならない
-// 貼った名簿は1行を1人にまとめ、数字だけのマスを落とす。どの行の頭にも「1_田中」のような番号があれば、それも落とす。ふつうのリストは、横に並んだマスごとに行を分ける。
+// 貼った名簿は1行を1人にまとめ、数字だけのマスと、頭にある「参加者」のような見出しを落とす。どの行の頭にも「1_田中」のような番号があれば、それも落とす。ふつうのリストは、横に並んだマスごとに行を分ける。
 // 手で打ったのと同じ扱いで入れるので、カーソルも Ctrl+Z もそのまま効く
-const NUMBERED = /^\s*[\d０-９]+(\s*[_＿.．、,，)）:：]\s*|\s+)(?=[^\d\s])/;
+const NUMBERED = /^\s*[\d０-９]+(\s*[_＿.．、,，)）:：]\s*|\s+)(?=[^\d\s])/, HEAD = /参加者|出席者|メンバー|名簿|氏名|名前/;
+// 見出しの言葉が入っていても、「参加者 1」「メンバーA」「参加者：田中」「山田（メンバー）」は人とみる
+const ONE = /^([\d０-９]+[\s_＿.．、,，)）:：]*)?(参加者|出席者|メンバー|名前)\s*([\d０-９]{1,3}|[a-zａ-ｚ])$/i, LABEL = /(参加者|出席者|メンバー|氏名|名前)\s*[：:]\s*(?!敬称略|以下|下記|別紙)[^\s\d０-９][^\d０-９]*$/;
+const heads = s => { s = s.replace(/(\S)\s*[（(].*?[）)]/g, '$1').trim(); return HEAD.test(s) && !ONE.test(s) && !LABEL.test(s); };
 listBox.onpaste = e => {
   const t = (e.clipboardData?.getData('text') || '').replace(/\r/g, ''); let text = t;
   if (!cur().give) text = t.replace(/\t+/g, '\n');
   else {
     if (t.includes('\t')) text = cells(t).map(r => r.filter(c => c && !/^\d+$/.test(c)).join(' ')).filter(Boolean).join('\n');
-    const all = text.split('\n'); if (all.every(s => !s.trim() || NUMBERED.test(s))) text = all.map(s => s.replace(NUMBERED, '')).join('\n');
+    let all = text.split('\n'); const k = all.findIndex(s => s.trim() && !heads(s)), top = all.slice(0, k < 0 ? all.length : k).flatMap((s, i) => s.trim() ? [i] : []);
+    // 落とすのは「氏名」のある行まで。それが無いのに見出しらしい行が続いたら、「田中 参加者」のような表の中身とみて残す
+    const last = top.findLast(i => /氏名|名前/.test(all[i])) ?? (top.length < 2 ? top[0] : -1), next = all.findIndex((s, i) => i > last && s.trim());
+    if (last >= 0 && next > 0) { all = all.slice(next); text = all.join('\n'); }
+    if (all.every(s => !s.trim() || NUMBERED.test(s))) text = all.map(s => s.replace(NUMBERED, '')).join('\n');
   }
   if (text === t) return;
   e.preventDefault();
@@ -1439,9 +1538,9 @@ listBox.onscroll = () => { $('dots').style.transform = `translateY(${-listBox.sc
 $('title').oninput = e => { cur().title = e.target.value; caption(); drawHead(); drawTabs(); save(); };
 $('add').onclick = () => { const l = sheet(); S.lists.push(l); S.cur = l.id; open(); save(); listBox.focus(); };
 $('mix').onclick = () => rewrite('順番をまぜました', l => {
-  const all = l.text.split('\n').filter(s => s.trim());
+  const all = l.text.split('\n').map((s, i) => [s, i]).filter(([s]) => s.trim());
   for (let i = all.length - 1; i > 0; i--) { const j = draw(i + 1); [all[i], all[j]] = [all[j], all[i]]; }
-  if (l.give) swap(l, all.join('\n')); else l.text = all.join('\n');
+  l.text = all.map(([s]) => s).join('\n'); if (l.give) for (const o of l.out) if (o.at >= 0) o.at = all.findIndex(([, i]) => i === o.at);
 });
 $('wipe').onclick = twice($('wipe'), () => cur().give && wins(cur()) && rows(cur()).length && `もう一度押すと、${rows(cur()).length}人の名前が消えます`, () => { rewrite(cur().give ? '参加者を空にしました' : '空にしました', l => { if (l.give) swap(l, ''); else { l.text = ''; l.out = []; } }); listBox.focus(); });
 $('drop').onclick = twice($('drop'), () => cur().give && wins(cur()) && `もう一度押すと、${wins(cur())}個の当たりごと消えます`, () => {
@@ -1463,7 +1562,7 @@ $('duel').onchange = e => { cur().duel = e.target.checked; rebuild(); drawGifts(
 $('copy').onclick = copy;
 $('redo').onclick = () => { openEditor(); drawGifts(); $('table').focus(); $('table').select(); };
 $('quit').onclick = shutEditor;
-$('table').oninput = () => { $('oops').textContent = ''; };
+$('table').oninput = () => { disarm(); $('oops').textContent = ''; };
 // 書き直した表に、もう当たった人を引き継ぐ。番号も中身も同じ景品どうしで結ぶ。中身だけで結ぶより数が減るなら、番号が振り直されたとみて中身の並びで結ぶ
 function merged() {
   const l = cur(), got = readPrizes($('table').value), tags = new Map(l.prizes.map(p => [p, tag(l, p)]));
@@ -1492,7 +1591,7 @@ $('full').onclick = full; $('full').hidden = !document.fullscreenEnabled;
 // 全画面のあいだは、お知らせも舞台の中に出し、画面が暗くならないように頼んでおく
 let awake;
 const stayAwake = async () => { try { await awake?.release(); awake = document.fullscreenElement && !document.hidden ? await navigator.wakeLock?.request('screen') : null; } catch { /* 頼めない環境では何もしない */ } };
-document.addEventListener('fullscreenchange', () => { const on = document.fullscreenElement; $('full').setAttribute('aria-pressed', !!on); (on || document.body).append($('toast')); stayAwake(); });
+document.addEventListener('fullscreenchange', () => { const on = document.fullscreenElement; $('full').setAttribute('aria-pressed', !!on); (on || document.body).append($('toasts')); stayAwake(); });
 document.addEventListener('visibilitychange', stayAwake);
 addEventListener('storage', sync); document.addEventListener('visibilitychange', sync);
 $('ios').hidden = !/iP(hone|ad|od)/.test(navigator.userAgent);
@@ -1502,7 +1601,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   if (el.matches?.('textarea, input[type="text"]')) { if (e.key === 'Escape') el.blur(); return; }
   if (e.key === 'Escape' && !$('crowd').hidden) { closeCrowd(); return; }
-  if (e.key === 'Enter' && e.repeat && el === hub) { e.preventDefault(); return; }   // 押しっぱなしで回り続けないように
+  if (e.key === 'Enter' && e.repeat && el.matches?.('button')) { e.preventDefault(); return; }   // 押しっぱなしで回り続けたり、2度押しになったりしないように
   if (e.code === 'Space') {
     if (el !== hub && el.matches?.('button, input, a')) return;            // Tab で選んだ部品はそのまま動かす
     e.preventDefault(); if (!e.repeat) press(); return;
