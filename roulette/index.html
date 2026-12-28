@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鳴るルーレット</title>
+<meta name="claude:search" content="1行に1つ書いた項目が縦書きで円盤に並び、4種類の音で鳴る抽選ルーレット。真ん中のカスタネットを押すとピンを弾く音を立てて3秒ほど回り、回転中にもう一度押すとスキップして結果が出る。青い舞台は、当たった項目の色に染まる。くじ引き、名前の抽選、順番決めに使うもので、random wheel、spinner、wheel of names の仲間。">
+<meta name="description" content="書いた項目から1つを選ぶ、音の鳴る抽選ルーレット。3秒で止まり、途中で押せばスキップできます。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+/* 色はカスタネットの赤と青から。舞台は青。操作する部品で赤いのは、回すボタンとスイッチだけ。円盤の6色は PAINT で決める */
+:root {
+  --blue: #1B5FB4; --blue-low: #11468C;
+  --red: #D9302A; --red-low: #9F1D1A;
+  --ink: #10233F;
+  --paper: #FFFFFF; --text: #10233F; --soft: #54657F; --edge: #10233F; --tint: #EAF0F8;
+  --display: "Mochiy Pop One", "Hiragino Maru Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  --body: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --blue: #14498F; --blue-low: #0C3369;
+    --paper: #0F1C31; --text: #EDF3FC; --soft: #A5B5CD; --edge: #6D83A6; --tint: #1B2C48;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --blue: #14498F; --blue-low: #0C3369;
+  --paper: #0F1C31; --text: #EDF3FC; --soft: #A5B5CD; --edge: #6D83A6; --tint: #1B2C48;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--text); font: 500 16px/1.6 var(--body); overflow-x: clip; -webkit-text-size-adjust: 100%; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+
+.app { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+
+/* ── 舞台 ── */
+.stage {
+  --on: #fff; --ground: var(--blue); --veil: rgba(9, 24, 48, .25); --rule: rgba(255, 255, 255, .5); --wave: 255, 255, 255;   /* veil は選択肢の下地、wave は波紋の色 */
+  --nh: 66px; --d: min(100cqw - 32px, max(280px, (100dvh - 240px - var(--nh)) / 1.118));   /* 名前の高さと、円盤の直径 */
+  position: relative; isolation: isolate; overflow: hidden; container-type: inline-size;
+  background: var(--blue); color: var(--on); user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+.stage.hit { --on: var(--win-on); --ground: var(--win); --wave: 9, 24, 48; }
+.stage.hit.darktext { --veil: rgba(255, 255, 255, .3); --rule: rgba(16, 35, 63, .5); --wave: 255, 255, 255; }
+/* 当たった色が、針の先から舞台いっぱいに広がる */
+.flood { position: absolute; inset: 0; z-index: -2; background: var(--win, transparent); clip-path: circle(0 at var(--px, 50%) var(--py, 30%)); transition: clip-path .24s ease-in; }
+.stage.hit .flood { clip-path: circle(var(--far, 150vmax) at var(--px, 50%) var(--py, 30%)); transition: clip-path .55s cubic-bezier(.16, .8, .3, 1); }
+/* 音の波紋 */
+.rings { position: absolute; inset: 0; z-index: -1; pointer-events: none; background:
+  radial-gradient(circle at var(--px, 50%) var(--cy, 50%), rgba(var(--wave), .06) calc(var(--d) * .63), transparent calc(var(--d) * .63 + 1px)),
+  radial-gradient(circle at var(--px, 50%) var(--cy, 50%), rgba(var(--wave), .05) calc(var(--d) * .82), transparent calc(var(--d) * .82 + 1px)),
+  radial-gradient(circle at var(--px, 50%) var(--cy, 50%), rgba(var(--wave), .04) calc(var(--d) * 1.08), transparent calc(var(--d) * 1.08 + 1px)); }
+.play { min-height: 100%; display: grid; grid-template: "bar" auto "board" auto "wheel" auto "say" auto "snd" auto "len" auto / minmax(0, 1fr); padding-bottom: 14px; }
+
+.bar { grid-area: bar; display: flex; align-items: center; gap: 0; min-height: 48px; padding: 2px 6px 2px 14px; --claude-color: var(--on); --claude-background: transparent; }
+.bar h1 { margin: 0 auto 0 0; font: 400 clamp(14px, 4.4cqw, 17px)/1.15 var(--display); word-break: keep-all; }   /* 狭ければ「鳴る」のあとで折り返す */
+.bar button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; flex: none; }
+.bar button:hover { background: var(--veil); }
+.bar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.bar .off, .bar [aria-pressed="true"] .on { display: none; }
+.bar [aria-pressed="true"] .off { display: inline; }
+.vol { display: none; align-items: center; }
+input[type="range"] { appearance: none; -webkit-appearance: none; width: 104px; height: 44px; margin: 0; background: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--rule); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--rule); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--on); }
+input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--on); }
+
+.board { grid-area: board; text-align: center; padding-inline: 16px; }
+.what { margin: 0; min-height: 1.35em; font: 700 clamp(17px, 2.7cqw, 27px)/1.35 var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name { height: var(--nh); display: grid; place-items: center; font: 400 48px/1.12 var(--display); white-space: pre; }
+.stage.hit .name { animation: pop .5s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes pop { from { transform: scale(.55); } 45% { transform: scale(1.1); } to { transform: none; } }
+
+/* ── 円盤 ── 中の寸法は cqw。1cqw が円盤の直径の 1/100 */
+.wheel { grid-area: wheel; position: relative; width: var(--d); height: var(--d); margin: calc(var(--d) * .118) auto 0; container-type: inline-size; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wheel::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 50%; background: rgba(9, 24, 48, .3); transform: translate(1.4%, 3.2%); }
+/* 四角い要素なので、斜めで止まると透明な角が下のボタンにかぶさる。押す判定は円い .wheel に任せる */
+.disc { position: absolute; inset: 0; will-change: transform; pointer-events: none; }
+.disc svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.disc path, .disc .solo { stroke: #fff; stroke-width: 4; stroke-linejoin: round; transition: opacity .25s; }
+.lab { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--m)); transition: opacity .25s; }
+.lab b { position: absolute; left: 0; top: -43.75cqw; transform: translateX(-50%); font: 400 calc(var(--f) * 50cqw)/1.14 var(--display); writing-mode: vertical-rl; white-space: nowrap; }
+.lab span { display: block; }
+.lab b.flat { writing-mode: horizontal-tb; }
+.lab i { font-style: normal; text-combine-upright: all; -webkit-text-combine: horizontal; }
+.stage.hit .disc path:not(.win), .stage.hit .lab:not(.win) { opacity: .34; }
+.shade { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(circle 50cqw at 45.5% 43.5%, transparent 99.4%, rgba(16, 35, 63, .15) 100%); }
+
+/* カスタネット。赤い面が「回す」、返すと青い面が「スキップ」 */
+.hub { position: absolute; left: 36.5%; top: 36.5%; width: 27%; height: 27%; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; font-family: var(--display); perspective: 120cqw; }
+.hub::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--blue-low); transform: translate(3.5%, 7%); transition: background .2s, transform .09s; }
+.hub.spin::before { background: var(--red-low); }
+.hub:active::before { transform: translate(1%, 2%); }
+.face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform .24s cubic-bezier(.3, .1, .3, 1.3); }
+.face::before { content: ""; position: absolute; inset: 7% 13% 19% 7%; border-radius: 50%; background: rgba(255, 255, 255, .14); }
+.face span { position: relative; padding-top: 6%; white-space: nowrap; }
+.front { background: var(--red); font-size: 7cqw; }
+.back { background: #1B5FB4; font-size: 4.9cqw; transform: rotateX(180deg); }
+.hub.spin .front { transform: rotateX(-180deg); }
+.hub.spin .back { transform: none; }
+.hub:active .face { translate: 1.5% 3%; }
+.hub:disabled { cursor: default; }
+.hub:disabled .front { background: #8A97AB; }
+.cord { position: absolute; left: 33%; top: -7%; width: 34%; height: 25%; overflow: visible; }
+.hub:focus-visible { outline: 4px solid var(--ink); outline-offset: 5px; }
+
+/* 針はギターのピック。ピンを弾いて鳴らす */
+.pick { position: absolute; left: 43.9%; top: -9.4%; width: 12.2%; height: 12.2%; overflow: visible; pointer-events: none; transform-origin: 50% 20%; }
+
+.say, .dial { position: relative; z-index: 1; }
+.say { grid-area: say; min-height: 58px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px 4px; font-weight: 700; font-size: 15px; text-align: center; }
+.say button { display: flex; max-width: 100%; min-height: 44px; align-items: center; padding: 6px 22px; border: 0; border-radius: 22px; background: var(--on); color: var(--ground); font-weight: 700; font-size: 16px; line-height: 1.3; white-space: nowrap; }
+.say button span { overflow: hidden; text-overflow: ellipsis; }
+.say button span + span { flex: none; }
+
+.dial { display: flex; align-items: center; gap: 4px; padding: 4px 16px; font-size: min(14px, 4.3cqw); font-weight: 700; }
+.dial > span { flex: 0 0 36px; }
+.dial label { flex: 1 1 0; position: relative; }
+.dial input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.dial b { display: grid; place-items: center; min-height: 44px; border-radius: 22px; background: var(--veil); white-space: nowrap; }
+.dial input:hover + b { box-shadow: inset 0 0 0 2px var(--rule); }
+.dial input:checked + b { background: var(--on); color: var(--ground); }
+.dial input:focus-visible + b { outline: 3px solid var(--on); outline-offset: 2px; }
+.snd { grid-area: snd; } .len { grid-area: len; }
+
+@container (min-width: 640px) {
+  .bar { gap: 4px; padding: 2px 10px 2px 16px; }
+  .play { grid-template: "bar bar bar" auto "board board board" auto "snd wheel len" 1fr "snd say len" auto / minmax(120px, 1fr) auto minmax(120px, 1fr); }
+  .dial { flex-direction: column; align-items: stretch; align-self: end; width: 116px; padding: 0; margin: 0 18px 12px; }
+  .dial.len { justify-self: end; }
+  .dial > span { flex: none; padding-left: 4px; }
+  .dial label { flex: none; }
+  .vol { display: flex; }
+  .say { padding-inline: 0; max-width: var(--d); justify-self: center; }
+}
+@media (min-width: 640px) { .stage { --nh: 92px; --d: min(100cqw - 268px, max(320px, (100dvh - 156px - var(--nh)) / 1.118)); } }
+@media (min-width: 1024px) {
+  .app { height: 100%; grid-template-columns: minmax(0, 1fr) 384px; }
+  .stage { container-type: size; --nh: clamp(80px, 11cqh, 150px); --d: min(100cqw - 272px, (100cqh - 160px - var(--nh)) / 1.118); }
+  .panel { overflow-y: auto; }
+}
+.stage:fullscreen { container-type: size; width: 100%; height: 100%; --nh: clamp(80px, 15cqh, 190px); --d: min(100cqw - 32px, (100cqh - 172px - var(--nh)) / 1.118); }
+.stage:fullscreen .dial { display: none; }
+.stage:fullscreen .play { grid-template: "bar" auto "board" auto "wheel" 1fr "say" auto / minmax(0, 1fr); }
+
+/* ── リスト ── */
+.panel { padding: 16px max(16px, env(safe-area-inset-right, 0px)) 28px 16px; display: grid; align-content: start; gap: 12px; }
+.tabs { display: flex; gap: 8px; align-items: center; }
+.tabs > div { flex: 1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px; }
+.tabs > div::-webkit-scrollbar { display: none; }
+@media (min-width: 1024px) { .tabs { flex-wrap: wrap; } .tabs > div { display: contents; } }   /* 幅の決まった欄では、横に送らず折り返して全部見せる */
+.chip { flex: none; min-height: 44px; padding: 0 15px; border: 2px solid var(--edge); border-radius: 22px; background: none; font-weight: 700; font-size: 15px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.chip:hover { background: var(--tint); }
+.chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--paper); }
+.chip.add { width: 44px; padding: 0; }
+.chip.add svg { display: block; margin: auto; width: 18px; height: 18px; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.panel h2, .field { margin: 0; font: 700 15px/1.4 var(--body); display: block; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.row output, .note { color: var(--soft); font-size: 14px; }
+#title { width: 100%; height: 48px; margin-top: 5px; padding: 0 14px; border: 2px solid var(--edge); border-radius: 12px; background: none; font-weight: 700; }
+.sheet { display: grid; grid-template-columns: 30px minmax(0, 1fr); border: 2px solid var(--edge); border-radius: 12px; overflow: hidden; }
+.sheet > div { position: relative; overflow: hidden; background: var(--tint); }
+#dots { position: absolute; inset: 10px 0 auto; }
+#dots i { display: block; height: 28px; }
+#dots i[style]::before { content: ""; display: block; width: 14px; height: 14px; margin: 0 auto; translate: 0 7px; border-radius: 50%; background: var(--c); }
+#list { display: block; width: 100%; min-height: 248px; max-height: 60vh; padding: 10px 12px; border: 0; background: none; resize: none; white-space: pre; overflow: auto; font: 500 16px/28px var(--body); }
+#list:focus-visible, #title:focus-visible { outline: none; }
+.sheet:focus-within, #title:focus-visible { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
+::placeholder { color: var(--soft); opacity: 1; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tools .chip { font-size: 14px; }
+.tools .note { flex: 0 0 100%; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; }
+.check input { appearance: none; -webkit-appearance: none; flex: none; width: 48px; height: 28px; margin: 0; border: 2px solid var(--edge); border-radius: 14px; background: radial-gradient(circle at 12px 50%, var(--edge) 8px, transparent 8.6px); cursor: pointer; }
+.check input:checked { border-color: var(--red); background: radial-gradient(circle at 32px 50%, #fff 8px, transparent 8.6px), var(--red); }
+.tray { display: grid; gap: 8px; }
+#out { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+#out button { min-height: 44px; max-width: 100%; padding: 0 14px 0 8px; border: 0; border-radius: 22px; background: var(--tint); display: flex; align-items: center; gap: 8px; font-size: 15px; }
+#out button b { flex: none; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; background: var(--paper); font-size: 13px; line-height: 28px; text-align: center; }
+#out button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note { margin: 0; line-height: 1.65; }
+.keys { display: none; }
+@media (hover: hover) and (min-width: 640px) { .keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; color: var(--soft); font-size: 14px; } }
+kbd { display: inline-block; min-width: 24px; padding: 0 6px; margin-right: 5px; border: 1.5px solid currentColor; border-radius: 6px; font: 700 13px/21px var(--body); text-align: center; }
+
+.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); translate: -50% 0; z-index: 9; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 32px); padding: 6px 6px 6px 20px; border-radius: 28px; background: var(--ink); color: #fff; font-weight: 700; font-size: 15px; box-shadow: 0 0 0 2px #fff; }
+.toast button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #fff; color: var(--ink); font-weight: 700; flex: none; }
+
+/* スマホの横持ち。円盤を左、結果を右に置く */
+@media (max-height: 500px) and (min-width: 560px) {
+  .stage { container-type: inline-size; --nh: 72px; --d: min(100cqw - 330px, max(230px, 100dvh - 84px)); }
+  .play { grid-template: "wheel bar" auto "wheel board" auto "wheel say" 1fr "wheel snd" auto "wheel len" auto / auto minmax(0, 1fr); padding-left: 16px; }
+  .wheel { margin: calc(var(--d) * .12) 0 12px; }
+  .vol { display: none; }
+  .dial { flex-direction: row; align-items: center; align-self: auto; width: auto; margin: 0; padding: 4px 16px; }
+  .dial.len { justify-self: auto; }
+  .dial > span { flex: 0 0 36px; padding: 0; } .dial label { flex: 1 1 0; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="stage" id="stage" aria-label="ルーレット">
+    <div class="flood"></div>
+    <div class="rings"></div>
+    <div class="play">
+      <claude-header class="bar">
+        <h1>鳴る<wbr>ルーレット</h1>
+        <label class="vol"><span class="sr">音量</span><input type="range" id="vol" min="0" max="100" step="5"></label>
+        <button type="button" id="mute" aria-pressed="false" aria-label="消音"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12.5 19V5L7.5 9.5z"/><path class="on" d="M16 9a4.2 4.2 0 0 1 0 6M18.6 6.4a8 8 0 0 1 0 11.2"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
+        <button type="button" id="full" aria-label="全画面" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
+      </claude-header>
+      <div class="board">
+        <p class="what" id="what"></p>
+        <div class="name" id="name" aria-hidden="true">？</div>
+      </div>
+      <div class="wheel" id="wheel">
+        <div class="disc" id="disc" aria-hidden="true">
+          <svg viewBox="-500 -500 1000 1000"><circle r="499" fill="#fff"/><g id="segs"></g><g id="pegs" fill="#10233F"></g><circle r="151" fill="#fff"/></svg>
+          <div id="labs"></div>
+        </div>
+        <div class="shade"></div>
+        <button type="button" class="hub" id="hub" aria-label="回す">
+          <span class="face front"><span>回す</span></span>
+          <span class="face back"><span>スキップ</span></span>
+          <svg class="cord" viewBox="0 0 40 30" aria-hidden="true"><circle cx="8" cy="25" r="3.4" fill="#10233F" opacity=".55"/><circle cx="32" cy="25" r="3.4" fill="#10233F" opacity=".55"/><path d="M8 25C6 8 13 2 20 2s14 6 12 23" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/></svg>
+        </button>
+        <svg class="pick" id="pick" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 68c-4 0-6-4-9-9C17 45 4 28 4 17 4 7 18 3 35 3s31 4 31 14c0 11-13 28-22 42-3 5-5 9-9 9z" fill="#10233F" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M31 37V15l13-3v21" fill="none" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"/><ellipse cx="27" cy="37" rx="5" ry="4" fill="#fff"/><ellipse cx="40" cy="33" rx="5" ry="4" fill="#fff"/></svg>
+      </div>
+      <div class="say" id="say"></div>
+      <div class="dial snd" id="snd" role="radiogroup" aria-label="音の種類"><span aria-hidden="true">音</span></div>
+      <div class="dial len" id="len" role="radiogroup" aria-label="回転の長さ"><span aria-hidden="true">回転</span></div>
+    </div>
+    <p class="sr" id="live" role="status"></p>
+  </section>
+
+  <section class="panel" id="panel" aria-label="リスト">
+    <div class="tabs"><div id="tabs"></div><button type="button" class="chip add" id="add" aria-label="新しいリストを作る"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></button></div>
+    <label class="field">題名<input type="text" id="title" maxlength="40" placeholder="なにを決める？" autocomplete="off"></label>
+    <div>
+      <div class="row"><label class="field" for="list">1行に1つずつ書く</label><output id="count" for="list"></output></div>
+      <div class="sheet" style="margin-top:5px"><div aria-hidden="true"><div id="dots"></div></div><textarea id="list" wrap="off" spellcheck="false" autocomplete="off" placeholder="ここに書くと円盤に並びます"></textarea></div>
+    </div>
+    <div class="tools" id="fill" hidden><p class="note">例を入れる</p></div>
+    <div class="tools" id="tools"><button type="button" class="chip" id="mix">順番をまぜる</button><button type="button" class="chip" id="wipe">空にする</button><button type="button" class="chip" id="drop">リストを消す</button></div>
+    <label class="check"><input type="checkbox" id="auto" role="switch">一度出たものは次から外す</label>
+    <div class="tray" id="tray" hidden>
+      <div class="row"><h2>外した順</h2><output id="outs"></output></div>
+      <ol id="out"></ol>
+      <div class="tools"><button type="button" class="chip" id="back">全部戻す</button></div>
+    </div>
+    <p class="note">同じものを2行書くと、ほかの2倍出やすくなります。<span id="keep">リストが残るのは、このブラウザの中だけ。</span>はじめから入っているリストは例なので、好きに書き換えてください。</p>
+    <p class="note" id="ios" hidden>音が出ないときは、本体の消音モードを切ってみてください。</p>
+    <ul class="keys"><li><kbd>Space</kbd>回す・スキップ</li><li><kbd>S</kbd>出たものを外す</li><li><kbd>R</kbd>全部戻す</li><li><kbd>E</kbd>リストを書く</li><li><kbd>Esc</kbd>書き終える</li><li><kbd>M</kbd>消音</li><li><kbd>F</kbd>全画面</li></ul>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" hidden><span id="told"></span><button type="button" id="undo">元に戻す</button></div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const mod = (a, b) => ((a % b) + b) % b;
+
+/* ───────── 音づくり ─────────
+   音源ファイルは持たない。波形をその場で計算して、叩く・弾く・鳴らすを全部つくる */
+const SR = 48000, TAU = Math.PI * 2;
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+const wave = sec => new Float32Array(Math.ceil(sec * SR));
+
+// 叩いた音の芯。減衰する正弦波を足し込む（漸化式なので Math.sin を毎回呼ばない）
+function ring(buf, at, f, amp, tau) {
+  if (f > SR * .45) return;
+  const w = TAU * f / SR, k = Math.exp(-1 / (tau * SR)), c = 2 * k * Math.cos(w), d = k * k;
+  let i = Math.round(at * SR), a = 0, b = -amp * Math.sin(w) / k;
+  for (const end = Math.min(buf.length, i + Math.ceil(tau * SR * 9)); i < end; i++) {
+    buf[i] += a;
+    const y = c * a - d * b; b = a; a = y;
+  }
+}
+// 叩いた瞬間のざらつき。lo〜hi の帯域に絞ったノイズ
+function hiss(buf, at, amp, tau, lo, hi) {
+  const p = 1 - Math.exp(-TAU * hi / SR), q = 1 - Math.exp(-TAU * lo / SR), k = Math.exp(-1 / (tau * SR));
+  let i = Math.round(at * SR), l = 0, h = 0, g = 0, e = amp;
+  for (const end = Math.min(buf.length, i + Math.ceil(tau * SR * 8)); i < end; i++) {
+    l += p * (Math.random() * 2 - 1 - l); h += q * (l - h); g += q * (l - h - g);
+    buf[i] += e * (l - h - g); e *= k;
+  }
+}
+// 角ばった波の角を少し丸めて、高い雑音が混じるのを防ぐ
+const blep = (p, d) => p < d ? (p /= d, p + p - p * p - 1) : p > 1 - d ? (p = (p - 1) / d, p * p + p + p + 1) : 0;
+// 金管ふう。ノコギリ波を、開いて閉じるローパスに通す。ゆっくり変わる値は16サンプルに1回だけ計算する
+function brass(buf, at, f, amp, len, cent) {
+  const step = f * 2 ** (cent / 1200) / SR, fade = Math.exp(-1 / (.11 * SR));
+  let i = Math.round(at * SR), p = Math.random(), d = step, e = amp, s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0;
+  for (let n = 0, all = (len + .7) * SR; n < all && i < buf.length; i++, n++) {
+    const t = n / SR;
+    if (n % 16 === 0) {
+      const open = (1 - Math.exp(-t / .02)) * (.42 + .58 * Math.exp(-t / .24)) * (t > len ? Math.exp((len - t) / .12) : 1);
+      const g = Math.tan(Math.PI * (f * .8 + 350 + 4600 * open) / SR);
+      a1 = 1 / (1 + g * (g + 1.25)); a2 = g * a1; a3 = g * a2;
+      d = step * (1 + .0045 * Math.min(1, t / .6) * Math.sin(TAU * 5.4 * t));
+    }
+    if (t > len) e *= fade;
+    p += d; if (p >= 1) p -= 1;
+    const x = 2 * p - 1 - blep(p, d), v3 = x - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3;
+    s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
+    buf[i] += v2 * e * Math.min(1, t / .008) * (1 - .3 * Math.min(1, t / .5));
+  }
+}
+// ゲーム機ふうの矩形波。音量を15段に刻む
+function beep(buf, at, f, amp, len, duty, vib = 0) {
+  let i = Math.round(at * SR), p = 0;
+  for (let n = 0, all = len * SR; n < all && i < buf.length; n++, i++) {
+    const t = n / SR, d = f / SR * (1 + vib * Math.min(1, t * 5) * Math.sin(TAU * 7 * t));
+    p += d; if (p >= 1) p -= 1;
+    let q = p + 1 - duty; if (q >= 1) q -= 1;
+    buf[i] += amp * Math.ceil(15 * (1 - n / all)) / 15 * ((p < duty ? 1 : -1) + blep(p, d) - blep(q, d) + 1 - 2 * duty);
+  }
+}
+// シンバル。高い金属音をばらばらに重ねる
+function crash(buf, at, amp, tau) {
+  for (let i = 0; i < 46; i++) {
+    const f = 2600 * 5 ** (i / 45) * (.94 + Math.random() * .12);
+    ring(buf, at, f, amp * .055 * (.6 + Math.random()), tau * (3400 / f) ** .5);
+  }
+  hiss(buf, at, amp * 1.1, tau * .16, 3600, 15000);
+  hiss(buf, at, amp * .34, tau * .75, 5200, 14000);
+}
+// 鉄琴の1音。棒の倍音は整数倍にならない
+function bar(buf, at, m, amp, len = 1) {
+  const f = hz(m);
+  [[1, .8, .40], [2.756, .24, .15], [5.404, .11, .06], [8.933, .05, .025]].forEach(([r, a, t]) => ring(buf, at, f * r, amp * a, t * len));
+  hiss(buf, at, amp * .22, .0016, 2500, 14000);
+}
+// カスタネット。木の椀がぶつかる音
+function clack(buf, at, amp, f = 1180) {
+  [[1, .75, .013], [1.93, .5, .008], [2.94, .3, .005], [.53, .22, .016]].forEach(([r, a, t]) => ring(buf, at, f * r, amp * a, t));
+  hiss(buf, at, amp * .7, .0013, 1500, 9000);
+}
+// 描いた波形を peak にそろえ、終わりをなめらかに閉じて AudioBuffer にする。呼ばれるまで計算せず、一度作ったら覚えておく
+const lazy = make => { let v; return () => v ||= make(); };
+const bake = (peak, sec, wide, draw) => lazy(() => {
+  const ch = wide ? [wave(sec), wave(sec)] : [wave(sec)], L = ch[0].length, tail = Math.min(L, .03 * SR);
+  ch.forEach((b, i) => draw(b, i ? -1 : 1));
+  let top = 0;
+  for (const b of ch) for (let n = 0; n < L; n++) top = Math.max(top, Math.abs(b[n]));
+  const buf = new AudioBuffer({ length: L, numberOfChannels: ch.length, sampleRate: SR });
+  ch.forEach((b, i) => { for (let n = 0; n < L; n++) b[n] *= peak / top * Math.min(1, (L - 1 - n) / tail); buf.copyToChannel(b, i); });
+  return buf;
+});
+
+/* 音の種類。tick は、残り left 回のときに鳴らす音を [音, 高さ, 強さ] で返す。
+   最後の数回だけ高くしていって、止まる直前に息を詰めさせる。
+   ドロロロだけは高さを変えず、perform で流すロールを明るく大きくしていく */
+const climb = left => left < 6 ? 6 - left : 0;
+const SCALE = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93];        // ドレミソラを2オクターブ
+const SETS = {
+  kachi: {
+    name: 'カチカチ', least: .015,
+    make: () => ({
+      hi: bake(.62, .06, 0, b => { ring(b, 0, 1720, .62, .006); ring(b, 0, 2890, .36, .004); ring(b, 0, 4400, .18, .0025); hiss(b, 0, .5, .001, 2200, 11000); }),
+      lo: bake(.62, .06, 0, b => { ring(b, 0, 1440, .66, .007); ring(b, 0, 2510, .34, .0045); ring(b, 0, 3900, .16, .003); hiss(b, 0, .45, .001, 1800, 10000); }),
+      end: bake(1.1, 2, 1, (b, s) => {
+        clack(b, 0, .4); clack(b, .07, .34, 1320); clack(b, .15, .45);
+        for (const m of [55, 60, 64, 67]) for (const c of [-6, 5]) brass(b, 0, hz(m), .062, .06, c * s);
+        for (const m of [48, 55, 60, 64, 67, 72]) for (const c of [-7, 4]) brass(b, .15, hz(m), .07, .62, c * s);
+        crash(b, .15, .3, .5);
+      }),
+    }),
+    tick: (k, left) => [left % 2 ? k.lo : k.hi, 1 + climb(left) * .035, 1],
+  },
+  poron: {
+    name: 'ポロロン', least: .05,
+    make: () => ({
+      bars: SCALE.map(m => bake(.46, 1.5, 0, b => bar(b, 0, m, .5))),
+      end: bake(.68, 2.6, 1, (b, s) => {
+        [60, 67, 72, 76, 79, 84].forEach((m, i) => bar(b, i * .011, m, .3, 1.5));
+        [84, 86, 88, 91, 93, 96, 98, 100, 103, 108].forEach((m, i) => bar(b, .13 + i * .042, m, .13 + s * (i % 2 ? .035 : -.035)));
+      }),
+    }),
+    tick: (k, left) => { const i = left < 6 ? 8 - left : (left - 3) % 18; return [k.bars[i < 10 ? i : 18 - i], 1, .42]; },   // 上って下りる
+  },
+  doron: {
+    name: 'ドロロロ', least: .03,
+    make: () => ({
+      soft: bake(.3, .06, 0, b => { ring(b, 0, 1440, .5, .006); hiss(b, 0, .35, .001, 1800, 9000); }),
+      roll: lazy(() => {
+        const far = wave(1.5), L = 1.2 * SR;
+        for (let i = 0; i < 32; i++) {
+          const at = i * .0375 + Math.random() * .004, v = (i % 2 ? .82 : 1) * (.85 + Math.random() * .3);
+          hiss(far, at, .62 * v, .026, 700, 7500); ring(far, at, 176, .34 * v, .034); ring(far, at, 291, .16 * v, .02);
+        }
+        const buf = new AudioBuffer({ length: L, numberOfChannels: 1, sampleRate: SR }), b = buf.getChannelData(0);
+        far.forEach((x, i) => { b[i % L] += x * .62; });       // 尻尾を頭に折り返して、つなぎ目を消す
+        return buf;
+      }),
+      end: bake(1.4, 2.2, 1, (b, s) => {
+        for (let i = 0, p = 0; i < .5 * SR; i++) { const t = i / SR; p += TAU * (46 + 95 * Math.exp(-t / .028)) / SR; b[i] += .42 * Math.sin(p) * Math.exp(-t / .12); }
+        hiss(b, 0, .4, .05, 500, 8000);
+        for (const m of [48, 55, 60, 64, 67, 72]) for (const c of [-7, 4]) brass(b, 0, hz(m), .085, .42, c * s);
+        crash(b, 0, .4, .75);
+      }),
+    }),
+    tick: k => [k.soft, 1, 1],
+  },
+  piko: {
+    name: 'ピコピコ', least: .045,
+    make: () => ({
+      dots: [72, 76, 79, 84, 79, 80, 81, 82, 83].map(m => bake(.3, .07, 0, b => beep(b, 0, hz(m), .3, .06, .25))),
+      end: bake(.48, 1.25, 0, b => {
+        [[72, 0], [76, .065], [79, .13], [84, .195], [79, .29], [84, .355]].forEach(([m, at], i) => {
+          beep(b, at, hz(m), .25, i < 5 ? .1 : .82, .25, i < 5 ? 0 : .006); beep(b, at, hz(m - 5), .12, i < 5 ? .1 : .82, .5, i < 5 ? 0 : .006);
+        });
+        [[48, 0, .19], [43, .195, .15], [48, .355, .82]].forEach(([m, at, len]) => beep(b, at, hz(m), .2, len, .5));
+      }),
+    }),
+    tick: (k, left) => [k.dots[left < 5 ? 8 - left : left % 4], 1, .9],
+  },
+};
+
+/* ───────── 鳴らす ───────── */
+let ac, out, dry, wet, act;                                    // act: いま鳴っているひとまとまり
+const tapped = bake(.7, .12, 0, b => clack(b, 0, 1));           // 押したときのカスタネット
+const kits = {};
+const kit = id => kits[id] ||= SETS[id].make();
+const parts = id => Object.values(kit(id)).flat();
+const ready = id => { tapped(); parts(id).forEach(f => f()); return kit(id); };   // その種類の音を全部作りきる
+
+// 音の出口を用意する。ブラウザは、押した瞬間にしか音を許してくれない
+function wake() {
+  if (!ac) {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    try { ac = new C({ latencyHint: 'interactive' }); } catch { return; }
+    out = ac.createGain(); out.gain.value = loud(); out.connect(ac.destination);
+    const lid = ac.createDynamicsCompressor();                 // 重なっても割れないように天井を付ける
+    lid.threshold.value = -9; lid.knee.value = 6; lid.ratio.value = 12; lid.attack.value = .002; lid.release.value = .16;
+    lid.connect(out);
+    dry = ac.createGain(); dry.connect(lid);
+    const room = ac.createConvolver(), rate = ac.sampleRate, echo = ac.createBuffer(2, Math.ceil(1.2 * rate), rate);   // 小さな部屋の響き
+    for (const c of [0, 1]) echo.getChannelData(c).forEach((_, i, b) => { const t = i / rate; b[i] = t < .006 ? 0 : (i ? b[i - 1] * .55 : 0) + (Math.random() * 2 - 1) * Math.exp(-t / .2); });
+    room.buffer = echo;                                        // 音量は normalize がそろえる
+    wet = ac.createGain(); wet.gain.value = .3; wet.connect(room); room.connect(lid);
+  }
+  if (ac.state !== 'running') return ac.resume().catch(() => {});
+}
+const loud = () => S.mute ? 0 : (S.vol / 100) ** 1.6 * 1.1;
+function level() { if (ac) out.gain.setTargetAtTime(loud(), ac.currentTime, .012); }
+function hush(sec) {
+  if (!act) return;
+  const now = ac.currentTime, g = act.to.gain;
+  g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + sec);
+  for (const s of act.all) try { s.stop(now + sec + .01); } catch { /* 鳴り終わった音 */ }
+  act = null;
+}
+function voice(buf, at, gain = 1, rate = 1, cut = 0) {
+  const s = ac.createBufferSource(), g = ac.createGain();
+  s.buffer = buf; s.playbackRate.value = rate; g.gain.value = gain;
+  if (cut) { g.gain.setTargetAtTime(0, at + cut, .03); s.start(at); s.stop(at + cut + .25); } else s.start(at);
+  s.connect(g); g.connect(act.to); act.all.push(s);
+  return s;
+}
+// 回転ひとつぶんの音を、始まる前に全部予約する。画面がカクついても音はずれない
+function perform(c, tap) {
+  hush(.02);
+  act = { to: ac.createGain(), all: [] }; act.to.connect(dry); act.to.connect(wet);
+  const set = SETS[S.set], k = ready(S.set), t0 = ac.currentTime + .04, { at: taps, D } = c;
+  if (tap) voice(tapped(), t0 - .035, .8);
+  taps.forEach(({ t, g }, i) => {                                // 速いうちは小さく短く、遅くなるほど大きく長く
+    const gap = (taps[i + 1]?.t ?? D + .4) - t, [part, rate, base] = set.tick(k, taps.length - 1 - i), buf = part();
+    voice(buf, t0 + t, g * base * (.26 + .74 * Math.min(1, gap / .15) ** .7), rate, buf.duration > .5 && gap < .2 ? gap * 1.1 : 0);
+  });
+  if (k.roll && D > .2) {
+    const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
+    s.buffer = k.roll(); s.loop = true; f.type = 'lowpass';
+    f.frequency.setValueAtTime(1900, t0); f.frequency.exponentialRampToValueAtTime(11000, t0 + D);
+    g.gain.setValueAtTime(.001, t0); g.gain.linearRampToValueAtTime(.2, t0 + Math.min(.08, D / 3)); g.gain.exponentialRampToValueAtTime(.68, t0 + D - .035); g.gain.linearRampToValueAtTime(0, t0 + D - .005);
+    s.connect(f); f.connect(g); g.connect(act.to); s.start(t0, Math.random()); s.stop(t0 + D); act.all.push(s);
+  }
+  voice(k.end(), t0 + D);
+  return t0;
+}
+// 外す・戻すの小さな合図
+function blip(from, to) {
+  if (!ac || ac.state !== 'running') return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + .005;
+  o.type = 'triangle'; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + .09);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.3, t + .006); g.gain.exponentialRampToValueAtTime(.001, t + .16);
+  o.connect(g); g.connect(dry); o.start(t); o.stop(t + .18);
+}
+
+/* ───────── 覚えておくこと ───────── */
+const KEY = 'naru-roulette', MAX = 300;
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const SAMPLE = [
+  ['今日のお昼は', 'ラーメン\nカレー\n寿司\nハンバーグ\nうどん\n牛丼\nパスタ\nサンドイッチ'],
+  ['次に話す人は', '田中\n鈴木\n佐藤\n高橋\n伊藤\n渡辺\n山本\n中村'],
+  ['罰ゲームは', 'モノマネ\n一発ギャグ\n早口言葉\n変顔\nダジャレ\n好物を熱く語る\n語尾に「ワン」\nしりとりで1勝'],
+  ['答えは', 'はい\nいいえ'],
+];
+const count = n => Array.from({ length: n }, (_, i) => i + 1).join('\n');
+const FILL = [['お昼ごはん', () => SAMPLE[0][1]], ['はい・いいえ', () => SAMPLE[3][1]], ['1〜10', () => count(10)], ['1〜40', () => count(40)], ['罰ゲーム', () => SAMPLE[2][1]]];
+const LENS = [[0, 'すぐ'], [3, '3秒'], [5, '5秒'], [10, '10秒']];
+const sheet = (title = '', text = '') => ({ id: newId(), title, text, out: [] });
+let S;
+function tidy(d) {
+  const lists = (Array.isArray(d?.lists) ? d.lists : []).filter(l => l && typeof l.text === 'string').map(l => ({
+    id: String(l.id || newId()), title: String(l.title ?? '').slice(0, 40), text: l.text,
+    out: (Array.isArray(l.out) ? l.out : []).filter(o => o && typeof o.name === 'string').map(o => ({ name: o.name, at: +o.at || 0 })),
+  }));
+  if (!lists.length) lists.push(...SAMPLE.map(a => sheet(...a)));
+  return {
+    lists, cur: lists.some(l => l.id === d?.cur) ? d.cur : lists[0].id,
+    set: Object.hasOwn(SETS, d?.set) ? d.set : 'kachi', sec: LENS.some(([v]) => v === d?.sec) ? d.sec : null,
+    vol: d?.vol >= 0 && d.vol <= 100 ? +d.vol : 70, mute: !!d?.mute, auto: !!d?.auto,
+  };
+}
+let kept = null;                                               // 最後に読み書きした中身
+function save() { try { localStorage.setItem(KEY, kept = JSON.stringify(S)); return true; } catch { return false; } }   // 保存できない環境でも回せる
+function load() { try { return JSON.parse(kept = localStorage.getItem(KEY)); } catch { return null; } }
+const cur = () => S.lists.find(l => l.id === S.cur);
+// 同じページを2つ開いているとき、もう片方で変えたリストを取り込む。取り込まないと、あとから触ったほうが古い中身で上書きする
+function sync() {
+  const had = kept, d = load();
+  if (!d || kept === had) return;
+  const was = JSON.stringify(cur()), t = tidy(d);
+  S.lists = t.lists; if (!cur()) S.cur = t.cur;
+  if (JSON.stringify(cur()) === was) drawTabs(); else open();
+}
+
+/* ───────── 円盤 ───────── */
+const INK = '#10233F';
+const PAINT = [['#D9302A', '#fff'], ['#FFC928', INK], ['#7ED3EE', INK], ['#FF8A2B', INK], ['#2FA86E', INK], ['#FFA3B5', INK]];
+const stage = $('stage'), disc = $('disc'), hub = $('hub'), pick = $('pick'), nameBox = $('name'), listBox = $('list');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let items = [], state = 'idle', won = null, angle = 0, shown = -1, run = null, ended = 0, raf = 0, timer = 0, anim = null;
+
+const pen = document.createElement('canvas').getContext('2d');
+const memo = new Map();                                        // 測った幅と割り付け。書体が届いたら測り直す
+const once = (key, make) => { if (!memo.has(key)) { if (memo.size > 9000) memo.clear(); memo.set(key, make()); } return memo.get(key); };
+const em = s => once(s, () => { pen.font = `100px ${getComputedStyle(nameBox).fontFamily}`; return pen.measureText(s).width / 100; });
+const clip = s => { const c = [...s]; return c.length > 50 ? c.slice(0, 49).join('') + '…' : s; };   // 小さなスマホの板に3行で入る長さ
+const short = s => /^[\x21-\x7e]{1,3}$/.test(s);               // 1、A、OK のような3文字までの英数字は、縦書きにせず横書きで置く
+const TCY = /(\d+|[!?]+)/;
+
+// 縦書きの中の短い数字と !? は、1文字ぶんの幅に横並びで収める
+function spell(b, s) {
+  const bits = s.split(TCY);
+  bits.forEach((t, i) => {
+    if (!t) return;
+    const tcy = i % 2 && t.length <= 2 && !/[A-Za-z.\-]$/.test(bits[i - 1]) && !/^[A-Za-z.\-]/.test(bits[i + 1]);
+    if (tcy) { const e = document.createElement('i'); e.textContent = t; b.append(e); } else b.append(t);
+  });
+}
+// 長い名前を k 行に分ける。単語の途中では切らず、助詞や小さい字は行の頭に置かない
+const words = window.Intl?.Segmenter ? new Intl.Segmenter('ja', { granularity: 'word' }) : null;
+function cut(text, k) {
+  const bits = [];
+  for (const w of words ? [...words.segment(text)].map(x => x.segment) : [...text]) {
+    if (bits.length && /^([ぁ-ん]{1,2}|[ァィゥェォッャュョヮー、。，．・！？!?」』）)\]\s]+)$/.test(w)) bits[bits.length - 1] += w; else bits.push(w);
+  }
+  if (k < 2 || bits.length < k) return [text];
+  const sum = [0]; bits.forEach((w, i) => { sum.push(sum[i] + em(w)); });
+  let best = [Infinity];                                       // いちばん長い行が、いちばん短くなる切り方
+  for (let i = 1; i < bits.length; i++) for (let j = k > 2 ? i + 1 : bits.length; j < bits.length + (k < 3); j++) {
+    const long = Math.max(sum[i], sum[j] - sum[i], sum[bits.length] - sum[j]);
+    if (long < best[0]) best = [long, i, j];
+  }
+  const [, i, j] = best;
+  return [bits.slice(0, i), bits.slice(i, j), bits.slice(j)].map(w => w.join('').trim()).filter(Boolean);
+}
+// 1〜3行の割り付けから選ぶ。行を増やすのは、文字が2割近く大きくなるときだけ。6.5字ぶんまでの名前は1行のまま。
+// size(k, 行の長さ) は、その行数で入る文字の大きさ
+function setting(it, size) {
+  let best = null;
+  for (let k = 1; k <= (em(it.face) > 6.5 ? 3 : 1); k++) {
+    const lines = once(k + '\n' + it.face, () => cut(it.face, k)), f = size(lines.length, Math.max(...lines.map(em)));
+    if (!best || f > best.f * 1.18) best = { f, lines };
+  }
+  return best;
+}
+// 扇形に収まる大きさ。半径を1とする
+const OUT = .875, IN = .36;
+function fit(it, deg) {
+  const t = Math.tan(Math.min(deg, 150) / 2 * Math.PI / 180);
+  if (it.flat) return { f: Math.min(.21, 2 * OUT * t / (em(it.face) + 2.4 * t), .5 / em(it.face)), lines: once('1\n' + it.face, () => [it.face]) };
+  return setting(it, (k, len) => Math.min((OUT - IN) / len, 2 * OUT * t / (1.16 * k + 2 * len * t), .165));
+}
+const at = (r, deg) => { const a = deg * Math.PI / 180; return `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`; };
+
+// 重み ws どおりに扇形と文字を置く。ふだんは全部1で、抜くときだけ途中の値になる
+function place(ws) {
+  const sum = ws.reduce((a, b) => a + b, 0), segs = $('segs').children;
+  let a = 0;
+  items.forEach((it, i) => {
+    const w = ws[i] / sum * 360, el = segs[i], lab = it.lab;
+    if (w > 359.9) el.setAttribute('d', 'M0 -455A455 455 0 1 1 -.1 -455Z');
+    else el.setAttribute('d', `M0 0L${at(455, a)}A455 455 0 ${w > 180 ? 1 : 0} 1 ${at(455, a + w)}Z`);
+    const { f, lines } = fit(it, w), b = lab.firstChild;
+    lab.style.setProperty('--m', (w > 359.9 ? 0 : a + w / 2) + 'deg');   // 1件だけなら真上に置く
+    lab.hidden = f < .022;
+    b.style.setProperty('--f', f.toFixed(4));
+    if (it.lines !== lines) { it.lines = lines; b.replaceChildren(...lines.map(s => { const e = document.createElement('span'); if (it.flat) e.textContent = s; else spell(e, s); return e; })); }
+    a += w;
+  });
+}
+const pins = n => n * Math.max(1, Math.round(24 / n));         // ピンの数。区切りには必ず1本立てる
+
+// 色は順番に塗る。書き換えても、残ったものの色はなるべく変えない
+function tint(names, fresh) {
+  const n = names.length, P = PAINT.length, old = new Map();
+  if (!fresh) items.forEach(it => old.set(it.name, [...(old.get(it.name) || []), it.c]));
+  const cs = names.map((s, i) => fresh ? i % P : n === items.length ? items[i].c : old.get(s)?.shift() ?? i % P);
+  for (let i = 1; i < n; i++) {                                // 隣と同じ色になったら塗り替える
+    const next = i === n - 1 ? cs[0] : cs[i + 1];
+    if (cs[i] === cs[i - 1] || (i === n - 1 && cs[i] === cs[0])) cs[i] = [2, 3, 4, 5, 0, 1].find(c => c !== cs[i - 1] && c !== next);
+  }
+  return cs;
+}
+function rebuild(fresh = false, stay = false) {
+  stopAnim();
+  if (state === 'spin') { run = null; hush(.05); }             // 回転中に「元に戻す」を押されたら、音も止める
+  const got = [];
+  cur().text.split('\n').forEach((s, line) => { const name = s.trim(); if (name && got.length < MAX) got.push({ name, line, face: clip(name) }); });
+  const cs = tint(got.map(g => g.name), fresh);
+  items = got.map((g, i) => {
+    const lab = document.createElement('div'), b = document.createElement('b'), flat = short(g.face);
+    lab.className = 'lab'; lab.style.color = PAINT[cs[i]][1]; lab.append(b);
+    if (flat) b.className = 'flat';
+    return { ...g, c: cs[i], lab, flat };
+  });
+  $('labs').replaceChildren(...items.map(it => it.lab));
+  $('segs').innerHTML = items.length ? items.map(it => `<path fill="${PAINT[it.c][0]}"/>`).join('') : '<circle class="solo" r="455" fill="#C9D3E2"/>';
+  const K = items.length ? pins(items.length) : 24;
+  // 110本を超えたら描かない。音と針の揺れは残す
+  $('pegs').innerHTML = K > 110 ? '' : Array.from({ length: K }, (_, i) => { const [x, y] = at(477, i * 360 / K).split(' '); return `<circle cx="${x}" cy="${y}" r="${Math.min(8.5, 520 / K)}"/>`; }).join('');
+  place(items.map(() => 1));
+  drawList();
+  won = null; setState('idle');
+  if (!stay) rest(items.length > 1 ? -180 / items.length : 0);        // 先頭の項目を針の真下に立てて待つ
+}
+function under(th) { return items.length ? Math.min(items.length - 1, Math.floor(mod(-th, 360) / 360 * items.length)) : -1; }
+
+/* 名前の板 */
+let boardW = 300, boardH = 60, onBoard = { face: '？' };
+function show(it) {
+  onBoard = it;
+  const { f, lines } = setting(it, (k, len) => Math.min(boardW / Math.max(.6, len), boardH / (k === 1 ? 1.18 : 1.13 * k)));
+  nameBox.style.fontSize = Math.max(13, f) + 'px'; nameBox.textContent = lines.join('\n');
+}
+function measure() {
+  const s = stage.getBoundingClientRect(), w = $('wheel').getBoundingClientRect(), x = w.left - s.left + w.width / 2, y = w.top - s.top;
+  stage.style.setProperty('--px', x + 'px'); stage.style.setProperty('--py', y + w.height * .04 + 'px'); stage.style.setProperty('--cy', y + w.height / 2 + 'px');
+  stage.style.setProperty('--far', Math.hypot(Math.max(x, s.width - x), Math.max(y, s.height - y)) + 20 + 'px');
+  boardW = nameBox.clientWidth; boardH = nameBox.clientHeight;
+  show(onBoard);
+}
+
+/* ───────── 回す ───────── */
+// かたよりのない乱数で1つ選ぶ
+function draw(n) {
+  const box = new Uint32Array(1), top = Math.floor(2 ** 32 / n) * n;
+  do crypto.getRandomValues(box); while (box[0] >= top);
+  return box[0] % n;
+}
+// 回り方。勢いよく出て、しばらく走って、だんだん粘る
+function long(from, want, D) {
+  const ta = .1, tb = D * .2, T = D - tb, k = 1.5 + D * .05, span = tb - ta / 2 + T / (k + 1), gap = mod(want - from, 360);
+  const v = (gap + 360 * Math.max(1, Math.round((820 * span - gap) / 360))) / span;
+  return { D, pos: t => from + v * (t < ta ? t * t / (2 * ta) : t < tb ? t - ta / 2 : tb - ta / 2 + T / (k + 1) * (1 - (1 - Math.min(1, (t - tb) / T)) ** (k + 1))) };
+}
+// スキップと、長さの「すぐ」で使う。残りを一気に回しきる
+function rush(from, want) {
+  const D = .3, gap = mod(want - from, 360), all = gap < 140 ? gap + 360 : gap;
+  return { D, pos: t => from + all * (1 - (1 - Math.min(1, t / D)) ** 3) };
+}
+// ピンを弾く時刻と強さ。least 秒より詰まるところは、2本に1本、4本に1本と間引く。
+// 切り替わりで急に音が増えると加速して聞こえるので、間の音は少しずつ大きくしながら足す
+function hits(c, q, least) {
+  const all = [];
+  for (let t = 0, k = Math.floor(c.pos(0) / q); t <= c.D; t += .0005) { const now = Math.floor(c.pos(t) / q); if (now !== k) all.push({ t, k: k = now }); }
+  return all.filter((h, i) => {
+    const over = Math.log2(least / (h.t - (all[i - 1]?.t ?? -1))), need = Math.ceil(over);
+    let rank = 0; for (let k = Math.abs(h.k); rank < need && k % 2 === 0; k /= 2) rank++;
+    h.g = over <= 0 || rank >= need ? 1 : rank === need - 1 ? need - over : 0;
+    return h.g > .06;
+  });
+}
+function setState(s) {
+  state = s;
+  stage.classList.toggle('hit', s === 'hit');
+  hub.classList.toggle('spin', s === 'spin');
+  hub.disabled = !items.length;
+  hub.setAttribute('aria-label', s === 'spin' ? 'スキップ' : '回す');
+  $('panel').inert = s === 'spin';
+  document.querySelectorAll('.win').forEach(e => e.classList.remove('win'));
+  if (s === 'idle') show({ face: '？' });
+  say();
+}
+const calmNow = () => calm.matches && S.sec === null;          // 動きを減らす設定の人には、回る長さを自分で選ぶまで、結果だけ出す
+async function spin() {
+  if (state === 'spin') return;
+  if (won !== null && items[won].line < 0) rebuild(false, true);   // リストから外れた当たりを、円盤からも抜く
+  stopAnim();
+  if (!items.length) return;
+  won = null; setState('spin');
+  const mine = run = { born: performance.now(), win: draw(items.length) };
+  mine.want = items.length === 1 ? 0 : -(mine.win + .06 + Math.random() * .88) * 360 / items.length;
+  const sound = wake();
+  if (sound) await Promise.race([sound, sleep(180)]);
+  if (run !== mine) return;
+  const sec = S.sec ?? 3;
+  go(calmNow() ? { D: .02, pos: () => mine.want } : sec ? long(angle, mine.want, sec) : rush(angle, mine.want), true);
+  // 音の許可が遅れて届いたら、残りの分だけ途中から鳴らす
+  if (sound && ac.state !== 'running') sound.then(() => {
+    if (run !== mine || state !== 'spin' || ac.state !== 'running') return;
+    const now = (performance.now() - run.t0) / 1000 + .04, { D, at } = run.c;
+    if (D > now) perform({ D: D - now, at: at.filter(h => h.t > now).map(h => ({ t: h.t - now, g: h.g })) });
+  });
+}
+// 回してすぐの2度押しは、スキップとみなさない。スキップ済みのときと、残り0.3秒を切ったときも何もしない
+function skip() {
+  if (!run?.c || performance.now() - run.born < 260 || run.fast || run.c.D - run.t < .3) return;
+  run.fast = true;
+  go(rush(angle, run.want), true);
+}
+function go(c, tap) {
+  c.at = calmNow() ? [] : hits(c, 360 / pins(items.length), SETS[S.set].least);
+  let wait = 0;
+  if (ac?.state === 'running') wait = perform(c, tap) - ac.currentTime + Math.min(.2, ac.outputLatency || 0);
+  run.c = c; run.t = 0; run.t0 = performance.now() + wait * 1000;
+  clearTimeout(timer); timer = setTimeout(finish, (wait + c.D) * 1000 + 150);   // 画面が止まっていても終わらせる
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+let pegAt = -1e4, pegNo = 0;
+const pinNo = th => { const K = pins(items.length || 1); return mod(Math.floor(th / 360 * K), K); };
+const rest = th => { pegNo = pinNo(th); pegAt = -1e4; turn(th, 0); };   // 音も揺れもなしで向きだけ変える
+function frame(now) {
+  const on = state === 'spin' && run?.c;                       // 音の許可を待つ間は、まだ c が無い
+  if (on) {
+    run.t = Math.max(0, (now - run.t0) / 1000);
+    turn(run.c.pos(run.t), now);
+    if (run.t >= run.c.D) finish();
+  } else lean(now);
+  if (on || now - pegAt < 500) raf = requestAnimationFrame(frame);
+}
+function turn(th, now) {
+  angle = th;
+  disc.style.transform = `rotate(${mod(th, 360).toFixed(3)}deg)`;
+  const i = under(th);
+  if (i !== shown && state === 'spin') { shown = i; show(items[i]); }
+  const no = pinNo(th);
+  if (no !== pegNo) { pegNo = no; pegAt = now; }
+  lean(now);
+}
+// ピンに押されて傾き、外れて跳ね返る
+function lean(now) {
+  if (!items.length) return;
+  const q = 360 / pins(items.length), touch = Math.min(q * .4, 4.5), left = q - mod(angle, q), t = (now - pegAt) / 1000;
+  const push = left < touch ? 1 - left / touch : 0, back = t < .5 ? Math.exp(-t / .07) * Math.cos(t * 62) : 0;
+  pick.style.transform = calmNow() ? '' : `rotate(${(-25 * (push > 0 ? Math.max(push, back) : back)).toFixed(2)}deg)`;
+}
+function finish() {
+  clearTimeout(timer);
+  if (state !== 'spin' || !run) return;
+  turn(run.want, performance.now());
+  won = run.win; shown = -1; ended = performance.now();
+  const it = items[won], [face, text] = PAINT[it.c];
+  stage.style.setProperty('--win', face); stage.style.setProperty('--win-on', text);
+  stage.classList.toggle('darktext', text === INK);
+  if (S.auto) takeOut(it);
+  setState('hit'); show(it);
+  $('segs').children[won].classList.add('win'); it.lab.classList.add('win');
+  $('live').textContent = `結果は、${it.name}`;
+}
+// 結果が出て0.5秒は受けつけない。止まりぎわにスキップのつもりで押した手が、結果を消してしまうのを防ぐ
+const press = () => {
+  if (state === 'spin') skip();
+  else if (state !== 'hit' || performance.now() - ended > 500) spin();
+};
+
+/* 円盤の下のひとこと */
+function button(text, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = fn; return b; }
+function removal(name) { const b = button('', () => remove(won)); b.append(...[name, 'を外す'].map(t => { const e = document.createElement('span'); e.textContent = t; return e; })); return b; }
+function say() {
+  const l = cur(), it = state === 'hit' ? items[won] : null;
+  $('say').replaceChildren(...
+    !l.text.trim() && l.out.length ? [it ? 'これで全部出ました' : 'もう残っていません', button('全部戻す', restoreAll)]
+    : !items.length ? ['リストに書くと、円盤に並びます']
+    : state === 'spin' ? ['もう一度押すと、すぐ結果が出ます']
+    : !it ? ['押すと回ります。中身はリストで変えられます']
+    : it.line < 0 ? ['外しました。次からは出ません']
+    : [removal(it.name)]);
+}
+
+/* ───────── リストを触る ───────── */
+function stopAnim() { if (anim) { cancelAnimationFrame(anim.id); const done = anim.done; anim = null; done(); } }
+// リストから外して「外した順」に載せる。円盤の扇形はまだ残っていて、行番号を -1 にして印を付ける
+function takeOut(it) {
+  if (it.line < 0) return;
+  const l = cur(), rows = l.text.split('\n');
+  rows.splice(it.line, 1); l.text = rows.join('\n'); l.out.push({ name: it.name, at: it.line });
+  items.forEach(x => { if (x.line > it.line) x.line--; }); it.line = -1;
+  listBox.value = l.text; drawList(); drawTray(); touched(); save();
+}
+// 円盤からも抜く。抜けたぶんだけ残りが広がる
+function remove(i) {
+  if (!items[i]) return;
+  takeOut(items[i]); won = null; blip(620, 310);
+  const n = items.length, to = n > 1 ? -(Math.min(i, n - 2) + .5) * 360 / (n - 1) : 0, from = angle, turnBy = mod(to - from + 180, 360) - 180;
+  const done = () => { rebuild(false, true); rest(to); };
+  if (calm.matches) return done();
+  setState('idle');
+  const t0 = performance.now(), ws = items.map(() => 1);
+  anim = { done };
+  const step = now => {
+    const t = Math.min(1, (now - t0) / 300);
+    if (n > 1) { ws[i] = Math.max(.0001, (1 - t) ** 2); place(ws); rest(from + turnBy * (1 - (1 - t) ** 2)); }
+    if (t < 1) anim.id = requestAnimationFrame(step); else stopAnim();
+  };
+  anim.id = requestAnimationFrame(step);
+}
+function restore(k) {
+  const l = cur(), [o] = l.out.splice(k, 1), rows = l.text ? l.text.split('\n') : [];
+  let p = o.at;
+  for (const x of l.out.slice(k)) x.at >= p ? x.at++ : p--;     // あとから外したものとの前後を合わせる
+  rows.splice(p, 0, o.name); l.text = rows.join('\n');
+}
+function afterRestore() { blip(420, 840); listBox.value = cur().text; rebuild(); drawTray(); touched(); save(); }
+function restoreAll() { const l = cur(); if (!l.out.length || state === 'spin') return; stopAnim(); while (l.out.length) restore(l.out.length - 1); afterRestore(); }
+// リストの欄。色の点、件数、ボタンの出し入れ
+function drawList() {
+  const rows = cur().text.split('\n'), n = rows.filter(s => s.trim()).length, by = new Map(items.map(it => [it.line, it.c]));
+  $('dots').innerHTML = rows.map((_, i) => by.has(i) ? `<i style="--c:${PAINT[by.get(i)][0]}"></i>` : '<i></i>').join('');
+  listBox.style.height = Math.max(8, rows.length) * 28 + 24 + 'px';
+  $('count').textContent = n > MAX ? `${MAX}件まで。${n - MAX}件は載りません` : `${n}件`;
+  $('fill').hidden = n > 0; $('tools').hidden = !n && S.lists.length < 2;
+  $('mix').hidden = $('wipe').hidden = !n; $('drop').hidden = S.lists.length < 2;
+}
+function drawTray() {
+  const l = cur();
+  $('tray').hidden = !l.out.length;
+  $('outs').textContent = '押すと戻ります';
+  $('out').replaceChildren(...l.out.map((o, k) => {
+    const li = document.createElement('li'), b = button('', () => { stopAnim(); restore(k); afterRestore(); }), n = document.createElement('b'), s = document.createElement('span');
+    n.textContent = k + 1; s.textContent = o.name; b.append(n, s); b.setAttribute('aria-label', `${k + 1}番目に外した${o.name}を戻す`); li.append(b);
+    return li;
+  }));
+}
+const label = l => l.title.replace(/は?[?？]?$/, '') || '無題';
+function drawTabs() {
+  $('tabs').replaceChildren(...S.lists.map(l => {
+    const b = button(label(l), () => { if (S.cur !== l.id) { S.cur = l.id; open(); save(); } });
+    b.className = 'chip'; b.setAttribute('aria-pressed', l.id === S.cur);
+    return b;
+  }));
+  const box = $('tabs'), on = box.querySelector('[aria-pressed="true"]'), a = box.getBoundingClientRect(), b = on.getBoundingClientRect();
+  if (b.left < a.left) box.scrollLeft += b.left - a.left - 8; else if (b.right > a.right) box.scrollLeft += b.right - a.right + 8;   // 横だけ動かす
+}
+// いまのリストを画面に広げる
+function open() {
+  const l = cur();
+  $('title').value = l.title; $('what').textContent = l.title; listBox.value = l.text; listBox.scrollTop = 0;
+  drawTabs(); drawTray(); rebuild(true);
+}
+// 「元に戻す」を7秒だけ出す。back で戻すのは、いまの操作だけ
+let toastTimer, undoing = null;                                // undoing: 取り消しで中身が戻るリスト
+const calmDown = () => { $('toast').hidden = true; };
+const touched = () => { if (undoing === S.cur) calmDown(); };   // そのリストをさらに触ったら引っ込める。あとの作業を消さないため
+function undoable(text, id, back) {
+  open(); save();
+  $('told').textContent = text; $('toast').hidden = false; undoing = id;
+  $('undo').onclick = () => { back(); open(); save(); calmDown(); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(calmDown, 7000);
+}
+function rewrite(told, change) {
+  const l = cur(), was = JSON.stringify(l);
+  change(l);
+  undoable(told, l.id, () => { const d = JSON.parse(was), now = S.lists.find(x => x.id === d.id); if (now) Object.assign(now, { text: d.text, out: d.out }); else S.lists.push(d); S.cur = d.id; });
+}
+
+/* ───────── 操作をつなぐ ───────── */
+function choices(box, name, list, pickOne) {
+  list.forEach(([v, text]) => {
+    const l = document.createElement('label'), i = document.createElement('input'), b = document.createElement('b');
+    i.type = 'radio'; i.name = name; i.value = v; i.id = `${name}-${v}`; b.textContent = text; l.append(i, b); $(box).append(l);
+    i.onchange = () => { pickOne(v); save(); };
+  });
+}
+choices('snd', 'set', Object.entries(SETS).map(([k, s]) => [k, s.name]), v => {
+  S.set = v;
+  if (state === 'spin') return;
+  Promise.resolve(wake()).then(() => { if (ac?.state === 'running' && state !== 'spin') perform({ D: .64, at: [0, .06, .12, .19, .28, .42].map(t => ({ t, g: 1 })) }); });   // 選んだ音をすぐ聞かせる
+});
+choices('len', 'sec', LENS, v => { S.sec = v; });
+
+$('wheel').onclick = press;
+listBox.oninput = () => { cur().text = listBox.value; rebuild(); touched(); save(); };
+// 表計算から横に貼ったら、マスごとに行を分ける。手で打ったのと同じ扱いで入れるので、カーソルも Ctrl+Z もそのまま効く
+listBox.onpaste = e => {
+  const t = e.clipboardData?.getData('text') || '';
+  if (!t.includes('\t')) return;
+  e.preventDefault();
+  const rows = t.replace(/\r/g, '').replace(/\t+/g, '\n');
+  if (!document.execCommand('insertText', false, rows)) { listBox.setRangeText(rows, listBox.selectionStart, listBox.selectionEnd, 'end'); listBox.oninput(); }
+};
+listBox.onscroll = () => { $('dots').style.transform = `translateY(${-listBox.scrollTop}px)`; };
+$('title').oninput = e => { cur().title = $('what').textContent = e.target.value; drawTabs(); save(); };
+$('add').onclick = () => { const l = sheet(); S.lists.push(l); S.cur = l.id; open(); save(); listBox.focus(); };
+$('mix').onclick = () => rewrite('順番をまぜました', l => {
+  const rows = l.text.split('\n').filter(s => s.trim());
+  for (let i = rows.length - 1; i > 0; i--) { const j = draw(i + 1); [rows[i], rows[j]] = [rows[j], rows[i]]; }
+  l.text = rows.join('\n');
+});
+$('wipe').onclick = () => { rewrite('空にしました', l => { l.text = ''; l.out = []; }); listBox.focus(); };
+$('drop').onclick = () => {
+  const l = cur(), i = S.lists.indexOf(l);
+  S.lists.splice(i, 1); S.cur = S.lists[Math.max(0, i - 1)].id;
+  undoable(`${label(l)}のリストを消しました`, null, () => { S.lists.splice(i, 0, l); S.cur = l.id; });
+};
+FILL.forEach(([text, make]) => { const b = button(text, () => { cur().text = make(); open(); touched(); save(); }); b.className = 'chip'; $('fill').append(b); });
+$('auto').onchange = e => { S.auto = e.target.checked; if (S.auto && state === 'hit') takeOut(items[won]); say(); save(); };
+$('back').onclick = restoreAll;
+$('vol').oninput = e => { S.vol = +e.target.value; S.mute = false; sound(); save(); };
+function sound() { const off = S.mute || !S.vol; $('vol').value = off ? 0 : S.vol; $('mute').setAttribute('aria-pressed', off); level(); }
+function mute() { if (!S.vol) { S.vol = 70; S.mute = false; } else S.mute = !S.mute; sound(); save(); }
+$('mute').onclick = mute;
+const full = async () => { try { document.fullscreenElement ? await document.exitFullscreen() : await stage.requestFullscreen(); } catch { /* 許されない画面では何もしない */ } };
+$('full').onclick = full; $('full').hidden = !document.fullscreenEnabled;
+document.addEventListener('fullscreenchange', () => $('full').setAttribute('aria-pressed', !!document.fullscreenElement));
+addEventListener('storage', sync); document.addEventListener('visibilitychange', sync);
+$('ios').hidden = !/iP(hone|ad|od)/.test(navigator.userAgent);
+
+addEventListener('keydown', e => {
+  const el = e.target;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (el.matches?.('textarea, input[type="text"]')) { if (e.key === 'Escape') el.blur(); return; }
+  if (e.key === 'Enter' && e.repeat && el === hub) { e.preventDefault(); return; }   // 押しっぱなしで回り続けないように
+  if (e.code === 'Space') {
+    if (el !== hub && el.matches?.('button, input, a')) return;            // Tab で選んだ部品はそのまま動かす
+    e.preventDefault(); if (!e.repeat) press(); return;
+  }
+  if (e.repeat) return;
+  const f = { s: () => state === 'hit' && remove(won), r: restoreAll, e: () => state !== 'spin' && !document.fullscreenElement && listBox.focus(), m: mute, f: full }[e.key.toLowerCase()];
+  if (f) { e.preventDefault(); f(); }
+});
+// マウスや指で押した部品に焦点を残さない。残るとスペースキーがそちらに効いてしまう
+addEventListener('click', e => { if (e.detail && !document.activeElement?.matches('textarea, input[type="text"]')) document.activeElement?.blur(); });
+$('vol').onchange = e => e.target.blur();
+// 指が触れた時点で音の支度を始めて、離すまでの間に済ませる
+$('wheel').onpointerdown = () => { try { wake(); ready(S.set); } catch { /* 音なしで続ける */ } };
+
+/* ───────── はじめる ───────── */
+function start(d) {
+  S = tidy(d);
+  $(`set-${S.set}`).checked = true; $(`sec-${S.sec ?? (calm.matches ? 0 : 3)}`).checked = true; $('auto').checked = S.auto;
+  sound(); open(); measure();
+  if (!save()) $('keep').textContent = 'このブラウザでは、ページを閉じるとリストが消えます。';
+}
+start(load());
+new ResizeObserver(measure).observe(stage);
+const refit = () => { memo.clear(); if (!anim) place(items.map(() => 1)); measure(); };
+document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);
+// 手が空いたときに音を1つずつ作っておき、最初のひと押しを待たせない
+const idle = window.requestIdleCallback || (f => setTimeout(f, 60));
+const todo = [tapped, ...new Set([S.set, ...Object.keys(SETS)].flatMap(parts))];
+(function next() { const f = todo.shift(); if (f) idle(() => { try { f(); } catch { /* 押したときに作り直す */ } next(); }); })();
+window.claude?.hot?.snapshot?.(() => S);
+window.claude?.hot?.ready?.(d => { if (d?.lists) start(d); });
+})();
+</script>
+</body>
+</html>

@@ -1,12 +1,14 @@
 # このリポジトリでの決まり
 
-Claude Code が毎回最初に読むファイル。中身は2つのアプリと、それを触るときの決まり。
+Claude Code が毎回最初に読むファイル。中身は3つのアプリと、それを触るときの決まり。
 
 ## 中身
 
 フリオチLAB は furiochi_lab と furiochi_app.py。フリオチ思考を鍛えるドリルで、詳しくは furiochi_lab/README.md。furiochi_lab/web/src は claude.ai で開く1ページ版の部品で、問題バンクや採点ルールを Python 側から埋め込んで作る。
 
 エニアグラム統合タイプ判定は enneagram_tool と streamlit_app.py。
+
+鳴るルーレットは roulette/index.html の1ファイル。ブラウザで開けばそのまま動く。音は波形を計算して作っているので、音源ファイルは無い。
 
 テストは tests にあり、python3 -m pytest -q tests で20秒ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。
 
