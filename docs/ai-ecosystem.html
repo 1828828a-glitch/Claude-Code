@@ -189,7 +189,7 @@ footer.src { padding-block: 0 40px; font-size: 11.5px; color: var(--ink-3); }
 
 <div class="wrap">
   <header class="top">
-    <div class="eyebrow">2026年11月8日時点の .claude とリポジトリの中身から作成</div>
+    <div class="eyebrow">2026年11月8日時点の .claude とリポジトリの中身から作成。スキルとテストの数は2027年1月2日に更新</div>
     <h1>Claude-Code のAI路線図</h1>
     <p class="lede">依頼は左から右へ11列を通って形になります。入口は Claude アプリと毎朝の定期タスク。司令塔の Claude Code が受けた依頼は、ハーネスを通ってから4つの路線に分かれる。アプリを作る路線、スキルで作る路線、外部サービスを操作する路線、外部APIを呼ぶ路線です。下の棚には、毎回読んで書き戻すルールと資産を置いています。</p>
     <ul class="facts">
@@ -198,7 +198,7 @@ footer.src { padding-block: 0 40px; font-size: 11.5px; color: var(--ink-3); }
       <li><b>外に出す操作</b>は承認ゲートで、必ずあなたが決める</li>
       <li><b>毎朝6時50分</b>に新問の候補が3つ届く</li>
       <li><b>鍵は .env の1か所</b>、Claude Code は中を開かない</li>
-      <li><b>完了の前に</b>テスト472件と検品係を通す</li>
+      <li><b>完了の前に</b>テスト503件と検品係を通す</li>
       <li><b>記録が残るのは GitHub</b>、セッションは毎回消える</li>
     </ul>
   </header>
@@ -293,7 +293,7 @@ footer.src { padding-block: 0 40px; font-size: 11.5px; color: var(--ink-3); }
 
     { id: "cc", col: 3, row: 1, span: 14, kind: "cc", route: "T", t: "Claude Code", badge: "すべての依頼が通る司令塔",
       d: "クラウドのコンテナで動く。依頼を読み、行き先を決め、戻ってきた結果をまとめて返す。モデルの設定は Opus 5.5",
-      list: ["スキル11（リポジトリ）とアカウントのスキル", "検品係のサブエージェント3人", "フック5本と定期タスク1本", "コネクタ4つ：GitHub・Drive・Canva・Docs", "エージェントチームを有効化"] },
+      list: ["スキル12（リポジトリ）とアカウントのスキル", "検品係のサブエージェント3人", "フック5本と定期タスク1本", "コネクタ4つ：GitHub・Drive・Canva・Docs", "エージェントチームを有効化"] },
 
     { id: "harness", col: 4, row: 1, span: 14, kind: "harness", route: "T", t: "ハーネス", s: "どの行き先に進む前にも、ここを通る",
       items: [
@@ -308,7 +308,7 @@ footer.src { padding-block: 0 40px; font-size: 11.5px; color: var(--ink-3); }
       ] },
 
     { id: "rA", col: 5, row: 1, span: 4, kind: "route", route: "A", sym: "A", t: "アプリを作る・直す", s: "フリオチLAB とエニアグラム" },
-    { id: "rS", col: 5, row: 5, span: 4, kind: "route", route: "S", sym: "S", t: "スキルで作る", s: "リポジトリのスキル11個" },
+    { id: "rS", col: 5, row: 5, span: 4, kind: "route", route: "S", sym: "S", t: "スキルで作る", s: "リポジトリのスキル12個" },
     { id: "rC", col: 5, row: 9, span: 4, kind: "route", route: "C", sym: "C", t: "外部サービスを操作", s: "コネクタ経由。判断は Claude Code" },
     { id: "rK", col: 5, row: 13, span: 2, kind: "route", route: "K", sym: "K", t: "外部APIを呼ぶ", s: "鍵は .env から実行時に" },
 
@@ -316,7 +316,7 @@ footer.src { padding-block: 0 40px; font-size: 11.5px; color: var(--ink-3); }
     { id: "a1-6", col: 6, row: 1, route: "A", code: "A01", t: "フリオチLAB", s: "7モード・62問" },
     { id: "a1-7", col: 7, row: 1, route: "A", code: "A02", t: "出題・採点・履歴", m: "furiochi_lab/engine", d: "選問、5軸の採点、弱点タグの蓄積" },
     { id: "a1-8", col: 8, row: 1, route: "A", code: "A03", t: "furiochi-problem-checker", d: "期待・尺度・型を1問ずつ見る" },
-    { id: "a1-9", col: 9, row: 1, route: "A", code: "A04", t: "pytest", d: "472件・25秒ほど。Stop フックが回す" },
+    { id: "a1-9", col: 9, row: 1, route: "A", code: "A04", t: "pytest", d: "503件・25秒ほど。Stop フックが回す" },
     { id: "a1-10", col: 10, row: 1, route: "A", code: "A05", t: "Streamlit とターミナル版", m: "furiochi_app.py" },
 
     { id: "a2-6", col: 6, row: 2, route: "A", code: "A06", t: "フリオチLAB Web版", s: "claude.ai で開く1ページ" },
@@ -338,8 +338,8 @@ footer.src { padding-block: 0 40px; font-size: 11.5px; color: var(--ink-3); }
     { id: "a4-10", col: 10, row: 4, route: "A", code: "A20", t: "furiochi-candidates", s: "採用はあなたが決める" },
 
     // S 路線
-    { id: "s1-6", col: 6, row: 5, route: "S", code: "S01", t: "画像・アート", s: "ポスター・生成アート・GIF" },
-    { id: "s1-7", col: 7, row: 5, route: "S", code: "S02", t: "絵を作るスキル", chips: ["canvas-design", "algorithmic-art", "slack-gif-creator"] },
+    { id: "s1-6", col: 6, row: 5, route: "S", code: "S01", t: "画像・音", s: "ポスター・生成アート・GIF・効果音" },
+    { id: "s1-7", col: 7, row: 5, route: "S", code: "S02", t: "絵と音のスキル", chips: ["canvas-design", "algorithmic-art", "slack-gif-creator", "sound-effects"] },
     { id: "s1-8", col: 8, row: 5, route: "S", code: "S03", t: "kenpin", d: "仕上がりと依頼の突き合わせ" },
     { id: "s1-9", col: 9, row: 5, route: "S", code: "S04", t: "Python と p5.js", d: "同梱フォント29書体・54ファイル" },
     { id: "s1-10", col: 10, row: 5, route: "S", code: "S05", t: "PNG・PDF・GIF" },

@@ -8,6 +8,8 @@ Claude Code が毎回最初に読むファイル。中身は2つのアプリと�
 
 エニアグラム統合タイプ判定は enneagram_tool と streamlit_app.py。
 
+動画編集の効果音を用意するスキルは plugins/sound-effects。アプリとは関係なく、要る音のリスト作りと、落とした音の仕分けに使う。.claude/skills からリンクで読み、ほかのリポジトリやパソコンへは、claude plugin marketplace add 1828828a-glitch/Claude-Code で配布元を登録してから、claude plugin install sound-effects@harness-kit で入れる。
+
 テストは tests にあり、python3 -m pytest -q tests で20秒ほどかかる。AI講評は偽のクライアントで試すので、テストで API は呼ばない。
 
 ## 動かし方
@@ -95,3 +97,4 @@ Python や JSON を書くと、直後に post_edit_check が構文を確かめ�
 - 2026-11-08 ハーネス（フック・権限ルール・検品係）を入れた。図は docs/ai-ecosystem.html
 - 2026-11-08 承認ゲートと、毎朝の新問づくりの定期タスクを入れた。新問は候補として置くだけで、採用は人が決める
 - 2026-11-14 共通の部品をプラグイン harness にまとめ、このリポジトリを配布元にした
+- 2027-01-02 効果音の用意は sound-effects スキルで進める。サイトからのまとめ取りはしない。落とすのは人、リストと仕分けは Claude

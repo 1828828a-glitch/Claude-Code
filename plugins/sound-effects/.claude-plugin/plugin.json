@@ -1,0 +1,11 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "sound-effects",
+  "version": "0.1.0",
+  "description": "動画編集の効果音を、要る音のリスト作りから、場面別・感情別の仕分け、入手元とクレジットの台帳まで手伝うスキル",
+  "author": {
+    "name": "1828828a-glitch"
+  },
+  "repository": "https://github.com/1828828a-glitch/Claude-Code",
+  "keywords": ["sound-effects", "video", "editing", "japanese"]
+}

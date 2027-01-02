@@ -5,7 +5,7 @@
     "name": "1828828a-glitch"
   },
   "metadata": {
-    "description": "Claude Code のハーネスを、リポジトリごとに作らずに配るための置き場"
+    "description": "Claude Code のハーネスと、自分用のスキルを配るための置き場"
   },
   "plugins": [
     {
@@ -13,6 +13,12 @@
       "source": "./plugins/harness",
       "description": "危ない操作の番人、承認ゲート、鍵の隔離、テストの差し戻し、検品係をまとめたハーネス",
       "version": "0.1.1"
+    },
+    {
+      "name": "sound-effects",
+      "source": "./plugins/sound-effects",
+      "description": "動画編集の効果音を、要る音のリスト作りから、場面別・感情別の仕分け、入手元とクレジットの台帳まで手伝うスキル",
+      "version": "0.1.0"
     }
   ]
 }
